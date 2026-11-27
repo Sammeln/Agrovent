@@ -25,6 +25,17 @@ private void OnLoadDataCommandExecuted(object p)
 #endregion
 ```
 
+Структура класса (порядок сверху вниз):
+1. В самом начале — приватные поля, нужные конструктору / DI.
+2. `#region CTOR` — конструктор(ы).
+3. `#region PROPS` — все свойства.
+4. `#region COMMANDS` — все команды (каждая в своём `#region <Имя>Command`, как выше).
+5. `#region METHODS` — все методы: сначала публичные, потом приватные.
+
+Допускается создание других логических блоков по необходимости.
+
+MVVM без фреймворков: все ViewModel наследуются от `BaseViewModel` (`Agrovent/ViewModels/Base/BaseViewModel.cs`): INotifyPropertyChanged + `Set(ref field, value)` / `Set(Action)`. В базовый класс допускается добавлять общие блоки, свойства и методы по нуждам проекта (там уже есть `IsLoading`/`LoadingStatus`).
+
 Команды SolidWorks (кнопки в CommandManager): enum `AGR_Commands_e` в `AgroventAddin.cs`, обработчик `OnCommandClickExecute`, логика команд в `AGR_CommandService`.
 Состояние кнопок читает ТОЛЬКО кэш VM (`IAGR_ViewModelCacheService.Get`), в БД не ходит: SolidWorks вызывает его часто и синхронно.
 

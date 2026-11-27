@@ -36,13 +36,55 @@ namespace Agrovent.Infrastructure.Extensions
 
         /// <summary>
         /// «Обозначение» (этап 6.4): живёт на вкладке Custom файла (её читает и add-in развёрток).
-        /// До миграции файлов оно может быть только в конфигурации - тогда берём из активной конфигурации.
+        /// Непустое значение в активной конфигурации важнее Custom: значит, файл ещё не перенесён, и именно оно
+        /// попало в БД/ERP, а в Custom у старых файлов бывает посторонний номер. После переноса (сеттер PartNumber,
+        /// миграция) свойство из конфигураций удалено, и читается Custom. Тот же приоритет у AGR_PropertiesFingerprint.
+        /// Если Custom отличается от конфигурации, он перезаписывается значением конфигурации, чтобы посторонний номер
+        /// не остался в файле (его читает add-in развёрток). Из конфигураций свойство здесь не удаляется: у них могут быть
+        /// разные значения, удаление делает сеттер PartNumber / миграция.
         /// </summary>
         public static string AGR_ReadPartNumber(this Xarial.XCad.Documents.IXDocument3D doc)
         {
-            var fileLevel = doc.Properties.AGR_TryReadProp(AgroventInfrastructure.Enums.AGR_PropertyNames.Partnumber);
-            if (!string.IsNullOrWhiteSpace(fileLevel)) return fileLevel.Trim();
-            return doc.Configurations.Active?.Properties.AGR_TryReadProp(AgroventInfrastructure.Enums.AGR_PropertyNames.Partnumber)?.Trim() ?? "";
+            var name = AgroventInfrastructure.Enums.AGR_PropertyNames.Partnumber;
+            var fileLevel = doc.Properties.AGR_TryReadProp(name)?.Trim() ?? "";
+            var configLevel = doc.Configurations.Active?.Properties.AGR_TryReadProp(name)?.Trim();
+            if (string.IsNullOrWhiteSpace(configLevel)) return fileLevel;
+
+            if (!string.Equals(fileLevel, configLevel, StringComparison.Ordinal))
+            {
+                try
+                {
+                    var prop = doc.Properties.AGR_TryGetProp(name);
+                    if (prop != null) prop.Value = configLevel;
+                }
+                catch (Exception)
+                {
+                    // Запись best-effort: чтение не должно падать из-за неё, значение вернём из конфигурации.
+                }
+            }
+            return configLevel;
+        }
+
+        /// <summary>
+        /// «Обозначение» пишется на вкладку Custom файла и удаляется из ВСЕХ конфигураций (как миграция),
+        /// чтобы в файле осталось одно значение. COMException не перехватывается.
+        /// </summary>
+        public static void AGR_WritePartNumberToFile(this Xarial.XCad.SolidWorks.Documents.ISwDocument3D doc, string value)
+        {
+            var name = AgroventInfrastructure.Enums.AGR_PropertyNames.Partnumber;
+            var prop = doc.Properties.AGR_TryGetProp(name);
+            if (prop != null) prop.Value = value;
+
+            if (doc.Model.GetConfigurationNames() is object[] configs)
+            {
+                foreach (var config in configs.OfType<string>())
+                {
+                    var mgr = doc.Model.Extension.get_CustomPropertyManager(config);
+                    if (mgr?.GetNames() is object[] names
+                        && names.OfType<string>().Any(n => string.Equals(n, name, StringComparison.OrdinalIgnoreCase)))
+                        mgr.Delete2(name);
+                }
+            }
         }
     }
 }

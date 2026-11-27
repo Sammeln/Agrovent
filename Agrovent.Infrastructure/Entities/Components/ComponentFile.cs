@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.ComponentModel.DataAnnotations.Schema;
 using AgroventInfrastructure.Enums;
 using AgroventInfrastructure.Entities.Base;
@@ -17,5 +17,8 @@ namespace AgroventInfrastructure.Entities.Components
         public string FilePath { get; set; }
         public DateTime? LastModified { get; set; }
         public long? FileSize { get; set; }
+
+        // Хеш файла в хранилище. Заполняет BatchHelper; сверка копий в ArtifactPlacements.
+        public string? Hash { get; set; }
     }
 }

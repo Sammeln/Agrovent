@@ -123,7 +123,7 @@ namespace Agrovent.ViewModels.Base
             {
                 var props = mDocument.Configurations.Active.Properties;
 
-                // «Обозначение» - Custom файла (до миграции файлов - активная конфигурация), свойство не создаётся
+                // «Обозначение» - непустое из активной конфигурации (файл не перенесён), иначе Custom файла; свойство не создаётся
                 _partNumber = mDocument.AGR_ReadPartNumber();
 
                 _article = AvaArticle != null
@@ -221,19 +221,7 @@ namespace Agrovent.ViewModels.Base
 
             try
             {
-                var prop = mDocument.Properties.AGR_TryGetProp(AGR_PropertyNames.Partnumber);
-                if (prop != null) prop.Value = value;
-
-                if (mDocument.Model.GetConfigurationNames() is object[] configs)
-                {
-                    foreach (var config in configs.OfType<string>())
-                    {
-                        var mgr = mDocument.Model.Extension.get_CustomPropertyManager(config);
-                        if (mgr?.GetNames() is object[] names
-                            && names.OfType<string>().Any(n => string.Equals(n, AGR_PropertyNames.Partnumber, StringComparison.OrdinalIgnoreCase)))
-                            mgr.Delete2(AGR_PropertyNames.Partnumber); 
-                    }
-                }
+                mDocument.AGR_WritePartNumberToFile(value);
             }
             catch (COMException)
             {

@@ -31,7 +31,9 @@ namespace Agrovent.Infrastructure.Helpers
             "Reference",           // компоненты сборки: учитываются отдельно в составе
         };
 
-        /// <summary>Возвращает отпечаток (hex) и каноническую строку, из которой он посчитан.</summary>
+        /// <summary>
+        /// Возвращает отпечаток (hex) и каноническую строку, из которой он посчитан.
+        /// </summary>
         public static string Compute(ISwDocument3D doc, out string canonical)
         {
             var model = doc.Model;

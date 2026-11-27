@@ -52,3 +52,6 @@ ehthumbs.db
 Icon?
 ```
 /EditingRework.md
+
+# Локальные секреты BatchHelper (строки подключения)
+appsettings.Local.json

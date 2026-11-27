@@ -12,7 +12,7 @@ namespace Agrovent.ViewModels.PackNGo
     /// Общее ("разделяемое") состояние одного уникального файла компонента (детали или сборки)
     /// внутри диалога Pack'n'Go. Если один и тот же файл встречается в дереве сборки несколько раз
     /// (например, стандартная деталь сразу в двух подсборках), для него создаётся ровно один
-    /// экземпляр этого класса - на него ссылаются все строки таблицы (AGR_PackNGoNodeVM),
+    /// экземпляр этого класса - на него ссылаются все строки дерева (AGR_PackNGoNodeVM),
     /// представляющие эти вхождения. Благодаря этому редактирование значения в одной строке сразу
     /// отражается во всех остальных строках с тем же компонентом (см. AGR_PackNGoVM.GetOrCreateComponentVM).
     /// </summary>
@@ -22,9 +22,9 @@ namespace Agrovent.ViewModels.PackNGo
         /// Обёрнутый "боевой" компонент - тот же самый разделяемый экземпляр, который используется
         /// во всём приложении (кэш IAGR_ViewModelCacheService, см. AGR_ComponentExtension.AGR_BaseComponent()).
         /// ВАЖНО: в диалоге Pack'n'Go мы НИКОГДА не пишем в Component.PartNumber напрямую - это
-        /// был бы открытый ИСХОДНЫЙ документ, а не копия. Партномер, который пользователь видит и
-        /// редактирует в таблице, хранится отдельно (см. PartNumber ниже) и переносится в реальный
-        /// файл уже после копирования - см. AGR_PackNGoVM.ApplyPartNumbersToCopy.
+        /// был бы открытый ИСХОДНЫЙ документ, а не копия. Партномер, который пользователь видит
+        /// в таблице, вычисляется здесь (см. PartNumber ниже) и переносится в реальный файл уже
+        /// после копирования - см. AGR_PackNGoVM.ApplyPartNumbersToCopy.
         /// </summary>
         public IAGR_BaseComponent Component { get; }
 
@@ -32,12 +32,15 @@ namespace Agrovent.ViewModels.PackNGo
         {
             Component = component ?? throw new ArgumentNullException(nameof(component));
 
-            // Инициализация "по тихому" - через backing-поля, а не через публичные сеттеры,
-            // чтобы не запустить сброс/каскад прямо при построении дерева. Значение PartNumber -
-            // это снимок состояния исходного документа на момент открытия диалога.
+            // Снимок состояния исходного документа на момент открытия диалога.
             _saveAsName = component.Name;
-            _partNumber = component.PartNumber;
+            _originalPartNumber = component.PartNumber ?? string.Empty;
+            _isNewPartNumber = !IsPurchased && string.IsNullOrWhiteSpace(_originalPartNumber);
         }
+
+        /// <summary>Пересчитать производные состояния (новизна, отметки) - выставляется владельцем
+        /// диалога (AGR_PackNGoVM), поднимается при любом изменении, влияющем на них.</summary>
+        public event EventHandler? StateChanged;
 
         #region Отображаемые (только для чтения) свойства компонента
 
@@ -56,6 +59,9 @@ namespace Agrovent.ViewModels.PackNGo
                                    ?? Component.SwDocument?.Path
                                    ?? string.Empty;
 
+        /// <summary>Папка исходного файла (колонка "В папке").</summary>
+        public string SourceFolder => string.IsNullOrEmpty(FilePath) ? string.Empty : Path.GetDirectoryName(FilePath) ?? string.Empty;
+
         /// <summary>Есть ли у компонента чертёж (файл с тем же именем и расширением .slddrw).
         /// При сохранении он будет скопирован автоматически вместе с моделью и получит новое имя.</summary>
         public bool HasDrawing
@@ -70,116 +76,165 @@ namespace Agrovent.ViewModels.PackNGo
 
         #endregion
 
-        #region SaveAsName ("Сохранить как")
+        #region IsChecked ("копировать этот компонент")
+
+        private bool _isChecked = true;
+
+        /// <summary>Признак "включить в копирование". Общий для всех вхождений одного файла в дереве.
+        /// Не отмеченный компонент не копируется: копии сборок продолжают ссылаться на исходный файл.
+        /// Каскад по дереву выполняет AGR_PackNGoVM.SetChecked, здесь - только само значение.</summary>
+        public bool IsChecked => _isChecked;
+
+        internal void SetCheckedSilently(bool value)
+        {
+            if (_isChecked == value) return;
+            _isChecked = value;
+            OnPropertyChanged(nameof(IsChecked));
+            OnPropertyChanged(nameof(CanRename));
+            RaiseNameChanged();
+        }
+
+        #endregion
+
+        #region SaveAsName / префикс / суффикс
 
         private string _saveAsName;
 
-        /// <summary>Имя файла без расширения, под которым компонент будет сохранён. По умолчанию
-        /// совпадает с текущим именем файла. Редактирование пользователем сбрасывает PartNumber -
-        /// тем самым пользователь сигнализирует, что это уже другая, изменённая деталь: партномер
-        /// в копии просто станет пустым, а настоящий новый номер и запись в БД будут созданы
-        /// позже, отдельной командой, когда состав финальной сборки определится окончательно.
-        /// Для покупных компонентов (IsPurchased) переименование игнорируется - они всегда
-        /// используются "как есть".</summary>
+        /// <summary>Имя файла без расширения, без префикса и суффикса (редактируемая часть колонки
+        /// "Сохранить как"). По умолчанию совпадает с текущим именем файла. Для покупных компонентов
+        /// переименование игнорируется - они всегда используются "как есть".</summary>
         public string SaveAsName
         {
             get => _saveAsName;
             set
             {
-                if (IsPurchased) return; // покупное нельзя переименовывать - см. класс-комментарий
+                if (IsPurchased) return;
 
                 value ??= string.Empty;
                 if (_saveAsName == value) return;
 
                 _saveAsName = value;
                 OnPropertyChanged(nameof(SaveAsName));
-
-                // См. п.2 ТЗ: "Если это поле редактируется, то поле partnumber
-                // того же компонента сбрасывается в null."
-                ClearPartNumber();
+                RaiseNameChanged();
             }
+        }
+
+        private string _prefix = string.Empty;
+        private string _suffix = string.Empty;
+
+        /// <summary>Префикс/суффикс из настроек окна. Владелец передаёт их всем компонентам,
+        /// а применяются они только к тем, что будут переименованы (CanRename).</summary>
+        internal void SetAffixes(string prefix, string suffix)
+        {
+            prefix ??= string.Empty;
+            suffix ??= string.Empty;
+            if (_prefix == prefix && _suffix == suffix) return;
+
+            _prefix = prefix;
+            _suffix = suffix;
+            RaiseNameChanged();
+        }
+
+        /// <summary>Переименовывать можно только отмеченный и не покупной компонент.</summary>
+        public bool CanRename => IsChecked && !IsPurchased;
+
+        /// <summary>Префикс, который реально будет добавлен к имени (пусто, если не применяется).</summary>
+        public string EffectivePrefix => CanRename ? _prefix : string.Empty;
+
+        /// <summary>Суффикс, который реально будет добавлен к имени (пусто, если не применяется).</summary>
+        public string EffectiveSuffix => CanRename ? _suffix : string.Empty;
+
+        /// <summary>Итоговое имя файла копии без расширения. Для не отмеченных - исходное имя
+        /// (файл не копируется, остаётся ссылка на исходник).</summary>
+        public string TargetName => CanRename ? _prefix + _saveAsName + _suffix : Name;
+
+        /// <summary>Итоговое имя отличается от исходного - имя подсвечивается зелёным,
+        /// а партномер сбрасывается (см. AGR_PackNGoVM.RecalculateNewState).</summary>
+        public bool IsRenamed => CanRename && !string.Equals(TargetName, Name, StringComparison.OrdinalIgnoreCase);
+
+        private void RaiseNameChanged()
+        {
+            OnPropertyChanged(nameof(EffectivePrefix));
+            OnPropertyChanged(nameof(EffectiveSuffix));
+            OnPropertyChanged(nameof(TargetName));
+            OnPropertyChanged(nameof(IsRenamed));
+            StateChanged?.Invoke(this, EventArgs.Empty);
         }
 
         #endregion
 
         #region PartNumber / IsNewPartNumber
 
-        private string _partNumber;
+        private readonly string _originalPartNumber;
 
-        /// <summary>Текущий партномер детали/сборки - значение, которое диалог планирует записать
-        /// в КОПИЮ файла при сохранении: либо неизменный существующий партномер, либо пустая
-        /// строка для переименованных/явно помеченных как "новые" компонентов (Pack'n'Go сам
-        /// новый партномер не генерирует и запись Component в БД не создаёт - это делает
-        /// отдельная команда "Присвоить новый партномер", уже после того, как состав финальной
-        /// сборки определится окончательно). Это НЕ прямое зеркало Component.PartNumber -
-        /// исходный (открытый) документ этот диалог не трогает вообще.</summary>
-        public string PartNumber => _partNumber;
+        /// <summary>Партномер, который диалог запишет в КОПИЮ файла: исходный, либо пустой для
+        /// "новых" компонентов. Pack'n'Go сам новый партномер не генерирует и запись Component
+        /// в БД не создаёт - это делает отдельная команда "Присвоить новый партномер".</summary>
+        public string PartNumber => IsNewPartNumber ? string.Empty : _originalPartNumber;
 
         /// <summary>Значение для отображения в колонке PartNumber. Для покупных компонентов
-        /// (IsPurchased) партномер в этом диалоге не показывается вообще - они используются
-        /// "как есть" и никогда не переименовываются/не пересоздаются.</summary>
+        /// партномер в этом диалоге не показывается вообще.</summary>
         public string DisplayPartNumber => IsPurchased ? string.Empty : PartNumber;
 
-        /// <summary>True, если партномер пуст - строка подсвечивается в таблице светло-зелёным.
-        /// При сохранении в копию файла попадёт пустое значение (новый номер здесь не генерируется -
-        /// см. класс-каментарий AGR_PackNGoVM). Для покупных компонентов всегда false - подсветка
-        /// и пометка "новый" к ним не применяются.</summary>
-        public bool IsNewPartNumber => !IsPurchased && string.IsNullOrWhiteSpace(_partNumber);
+        private bool _isNewPartNumber;
 
-        /// <summary>
-        /// Помечает компонент как "новый" (партномер очищается, при сохранении будет сгенерирован
-        /// заново). Вызывается и из контекстного меню ("Новый" по ПКМ на ячейке PartNumber), и из
-        /// сеттера SaveAsName. Если значение действительно изменилось (было непустым), поднимает
-        /// событие PartNumberCleared - по нему владелец диалога (AGR_PackNGoVM) каскадно помечает
-        /// как новые все вышестоящие по дереву сборки. Для покупных компонентов ничего не делает -
-        /// их партномер в этом диалоге не меняется.
-        /// </summary>
-        public void ClearPartNumber()
+        /// <summary>Партномер пуст - ячейка подсвечивается светло-зелёным. Вычисляется владельцем
+        /// диалога (AGR_PackNGoVM.RecalculateNewState): переименован, помечен "Новый" вручную,
+        /// изменился кто-то из детей, либо партномера не было изначально.</summary>
+        public bool IsNewPartNumber => _isNewPartNumber;
+
+        internal void SetIsNewPartNumber(bool value)
         {
-            if (IsPurchased) return;
+            if (_isNewPartNumber == value) return;
+            _isNewPartNumber = value;
+            OnPropertyChanged(nameof(IsNewPartNumber));
+            OnPropertyChanged(nameof(PartNumber));
+            OnPropertyChanged(nameof(DisplayPartNumber));
+        }
 
-            var wasEmpty = IsNewPartNumber;
+        /// <summary>Партномера не было у исходного файла.</summary>
+        public bool HasNoOriginalPartNumber => string.IsNullOrWhiteSpace(_originalPartNumber);
 
-            if (!string.IsNullOrEmpty(_partNumber))
+        private bool _isMarkedNew;
+
+        /// <summary>Пользователь явно выбрал "Новый" в контекстном меню ячейки PartNumber.</summary>
+        public bool IsMarkedNew
+        {
+            get => _isMarkedNew;
+            set
             {
-                _partNumber = string.Empty;
-                OnPropertyChanged(nameof(PartNumber));
-                OnPropertyChanged(nameof(DisplayPartNumber));
-                OnPropertyChanged(nameof(IsNewPartNumber));
-            }
-
-            if (!wasEmpty)
-            {
-                PartNumberCleared?.Invoke(this, EventArgs.Empty);
+                if (Set(ref _isMarkedNew, value))
+                {
+                    StateChanged?.Invoke(this, EventArgs.Empty);
+                }
             }
         }
 
-        /// <summary>Срабатывает, когда PartNumber переходит из непустого состояния в пустое.
-        /// Используется AGR_PackNGoVM для каскадного распространения "новизны" на все сборки,
-        /// в которые прямо или косвенно входит этот компонент.</summary>
-        public event EventHandler? PartNumberCleared;
-
-        #region SetNewCommand (пункт "Новый" в контекстном меню ячейки PartNumber)
-
-        private ICommand _setNewCommand;
-        public ICommand SetNewCommand => _setNewCommand ??= new RelayCommand(_ => ClearPartNumber(), _ => !IsPurchased);
-
         #endregion
 
-        #endregion
+        #region COMMANDS
 
-        #region IsChecked ("копировать этот компонент")
-
-        private bool _isChecked = true;
-
-        /// <summary>Признак "включить в копирование". Общий для всех вхождений одного файла в дереве -
-        /// если один и тот же файл встречается в сборке дважды, копируется он всё равно один раз,
-        /// поэтому логично, чтобы флаг был общим для всех строк с этим компонентом.</summary>
-        public bool IsChecked
+        #region SetNewCommand
+        private ICommand _SetNewCommand;
+        public ICommand SetNewCommand => _SetNewCommand
+            ??= new RelayCommand(OnSetNewCommandExecuted, CanSetNewCommandExecute);
+        private bool CanSetNewCommandExecute(object p) => CanRename && !IsMarkedNew;
+        private void OnSetNewCommandExecuted(object p)
         {
-            get => _isChecked;
-            set => Set(ref _isChecked, value);
+            IsMarkedNew = true;
         }
+        #endregion
+
+        #region ResetNewCommand
+        private ICommand _ResetNewCommand;
+        public ICommand ResetNewCommand => _ResetNewCommand
+            ??= new RelayCommand(OnResetNewCommandExecuted, CanResetNewCommandExecute);
+        private bool CanResetNewCommandExecute(object p) => IsMarkedNew;
+        private void OnResetNewCommandExecuted(object p)
+        {
+            IsMarkedNew = false;
+        }
+        #endregion
 
         #endregion
     }

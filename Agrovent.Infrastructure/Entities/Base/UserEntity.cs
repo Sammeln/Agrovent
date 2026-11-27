@@ -49,7 +49,16 @@ namespace AgroventInfrastructure.Entities.Base
             }
         }
 
+        // --- Авторизация (этап 1, 2026-11-20). AD нет — свои учётные записи. ---
+        // NULL допускается, пока логины не заполнены всем пользователям (уникальный индекс с фильтром).
+        public string? Login { get; set; }
+        public string? PasswordHash { get; set; }
+
         // Навигационное свойство
         public virtual ICollection<ComponentVersion> SavedComponentVersions { get; set; } = new List<ComponentVersion>();
+
+        // Роли пользователя (сквозная авторизация всех модулей)
+        public virtual ICollection<AgroventInfrastructure.Entities.Users.UserRole> UserRoles { get; set; }
+            = new List<AgroventInfrastructure.Entities.Users.UserRole>();
     }
 }

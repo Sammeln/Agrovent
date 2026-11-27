@@ -1,0 +1,40 @@
+<Project Sdk="Microsoft.NET.Sdk.Worker">
+
+  <PropertyGroup>
+    <TargetFramework>net6.0-windows</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <RootNamespace>Agrovent.BatchHelper</RootNamespace>
+    <AssemblyName>Agrovent.BatchHelper</AssemblyName>
+  </PropertyGroup>
+
+  <!--
+    ВНИМАНИЕ: на машине разработчика сейчас нет доступа к nuget.org — используются
+    только пакеты из локального кэша. Когда сеть появится:
+    1) добавить Microsoft.Extensions.Hosting.WindowsServices + раскомментировать
+       UseWindowsService в Program.cs (установка как служба Windows);
+    2) при желании перейти на Serilog (консоль + rolling-файл) вместо встроенного
+       логирования и Logging/FileLoggerProvider.cs.
+  -->
+  <ItemGroup>
+    <PackageReference Include="Microsoft.EntityFrameworkCore" Version="7.0.20" />
+    <!-- Явно 7.0.20, как в DAL: иначе Npgsql.EFCore 7.0.18 тянет Relational 7.0.18,
+         а DAL собран против 7.0.20 -> FileNotFoundException в рантайме -->
+    <PackageReference Include="Microsoft.EntityFrameworkCore.Relational" Version="7.0.20" />
+    <PackageReference Include="Microsoft.Extensions.Hosting" Version="6.0.1" />
+    <PackageReference Include="Microsoft.Extensions.Logging.Console" Version="6.0.0" />
+    <PackageReference Include="Oracle.ManagedDataAccess.Core" Version="3.21.90" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Agrovent.DAL\Agrovent.DAL.csproj" />
+    <ProjectReference Include="..\Agrovent.Infrastructure\AgroventInfrastructure.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <None Include="appsettings.json" CopyToOutputDirectory="PreserveNewest" />
+    <!-- Локальные секреты (строки подключения): файл не коммитится -->
+    <None Include="appsettings.Local.json" CopyToOutputDirectory="PreserveNewest" Condition="Exists('appsettings.Local.json')" />
+  </ItemGroup>
+
+</Project>

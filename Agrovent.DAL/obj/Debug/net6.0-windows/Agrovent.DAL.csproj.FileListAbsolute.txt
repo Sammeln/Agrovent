@@ -8,8 +8,6 @@ C:\Users\Usr\source\repos\Agrovent\Agrovent.DAL\obj\Debug\net6.0-windows\Agroven
 C:\Users\Usr\source\repos\Agrovent\Agrovent.DAL\obj\Debug\net6.0-windows\Agrovent.DAL.AssemblyInfoInputs.cache
 C:\Users\Usr\source\repos\Agrovent\Agrovent.DAL\obj\Debug\net6.0-windows\Agrovent.DAL.AssemblyInfo.cs
 C:\Users\Usr\source\repos\Agrovent\Agrovent.DAL\obj\Debug\net6.0-windows\Agrovent.DAL.csproj.CoreCompileInputs.cache
-C:\Users\Usr\source\repos\Agrovent\Agrovent.DAL\obj\Debug\net6.0-windows\Agrovent.DAL.sourcelink.json
-C:\Users\Usr\source\repos\Agrovent\Agrovent.DAL\obj\Debug\net6.0-windows\Agrovent.FE8ACFB1.Up2Date
 C:\Users\Usr\source\repos\Agrovent\Agrovent.DAL\obj\Debug\net6.0-windows\Agrovent.DAL.dll
 C:\Users\Usr\source\repos\Agrovent\Agrovent.DAL\obj\Debug\net6.0-windows\refint\Agrovent.DAL.dll
 C:\Users\Usr\source\repos\Agrovent\Agrovent.DAL\obj\Debug\net6.0-windows\Agrovent.DAL.pdb
@@ -32,3 +30,4 @@ C:\Users\Usr\AppData\Local\Temp\agrbuild\Agrovent.DAL.deps.json
 C:\Users\Usr\AppData\Local\Temp\agrbuild\Agrovent.DAL.runtimeconfig.json
 C:\Users\Usr\AppData\Local\Temp\agrbuild\Agrovent.DAL.dll
 C:\Users\Usr\AppData\Local\Temp\agrbuild\Agrovent.DAL.pdb
+C:\Users\Usr\source\repos\Agrovent\Agrovent.DAL\obj\Debug\net6.0-windows\Agrovent.DAL.csproj.CopyComplete

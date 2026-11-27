@@ -4,155 +4,217 @@
         xmlns:vm="clr-namespace:Agrovent.ViewModels.PackNGo"
         xmlns:AGR_converter="clr-namespace:AgroventInfrastructure.AGR_Converters;assembly=AgroventInfrastructure"
         Title="Pack'n'Go"
-        Width="820" Height="640"
-        MinWidth="600" MinHeight="400"
+        Width="1100" Height="680"
+        MinWidth="700" MinHeight="400"
         WindowStartupLocation="CenterOwner">
     <Window.Resources>
-        <ResourceDictionary>
-            
-        <ResourceDictionary.MergedDictionaries>
-            <ResourceDictionary Source="../Style/PartComponentStyle.xaml"/>
-            <ResourceDictionary Source="../Style/SpecificationStyle.xaml"/>
-        </ResourceDictionary.MergedDictionaries>
-        <!-- BoolToVisibilityConverter уже объявлен глобально в App.xaml (используется по всему
-             Agrovent, см. AGR_InverseBooleanConverter/оверлеи загрузки). Здесь объявляем только
-             два новых конвертера, специфичных для дерева Pack'n'Go. -->
         <BooleanToVisibilityConverter x:Key="BoolToVisibilityConverter"/>
-        <AGR_converter:AGR_IndentToMarginConverter x:Key="LeftMarginConverter"/>
-        <AGR_converter:AGR_ExpandGlyphConverter x:Key="ExpandGlyphConverter"/>
+        <AGR_converter:AGR_TreeColumnWidthConverter x:Key="ColumnWidthConverter"/>
 
-        <!-- Подсветка ячейки PartNumber светло-зелёным, если партномер пуст ("новый") -->
-        <Style x:Key="PartNumberCellStyle" TargetType="DataGridCell">
+        <!-- Граница колонки в заголовке: тонкая линия, за которую тянут мышью -->
+        <Style x:Key="ColumnResizeThumbStyle" TargetType="Thumb">
+            <Setter Property="Width" Value="6"/>
+            <Setter Property="Cursor" Value="SizeWE"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Thumb">
+                        <Border Background="Transparent">
+                            <Rectangle Width="1" Fill="#C8C8C8" HorizontalAlignment="Center"/>
+                        </Border>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!-- Раскрытие узлов хранится в узле (IsExpanded), по умолчанию всё раскрыто -->
+        <Style TargetType="TreeViewItem">
+            <Setter Property="IsExpanded" Value="{Binding IsExpanded, Mode=TwoWay}"/>
+        </Style>
+
+        <!-- Переименованный компонент - зелёным, иначе чёрным -->
+        <Style x:Key="RenamedTextStyle" TargetType="TextBlock">
+            <Setter Property="Foreground" Value="Black"/>
             <Style.Triggers>
-                <DataTrigger Binding="{Binding ComponentVM.IsNewPartNumber}" Value="True">
-                    <Setter Property="Background" Value="#C8F7C5"/>
+                <DataTrigger Binding="{Binding ComponentVM.IsRenamed}" Value="True">
+                    <Setter Property="Foreground" Value="#1E9E1E"/>
                 </DataTrigger>
             </Style.Triggers>
         </Style>
-
-        <!-- Покупные компоненты нельзя переименовывать - блокируем редактирование ячейки
-             "Сохранить как" целиком (IsEnabled=False не даёт войти в режим редактирования)
-             и слегка затемняем её, чтобы было видно, что поле недоступно. -->
-        <Style x:Key="SaveAsNameCellStyle" TargetType="DataGridCell">
-            <Style.Triggers>
-                <DataTrigger Binding="{Binding ComponentVM.IsPurchased}" Value="True">
-                    <Setter Property="IsEnabled" Value="False"/>
-                    <Setter Property="Background" Value="#F0F0F0"/>
-                </DataTrigger>
-            </Style.Triggers>
-        </Style>
-
-        </ResourceDictionary>
     </Window.Resources>
 
     <Grid Margin="10">
         <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
             <RowDefinition Height="*"/>
+            <RowDefinition Height="Auto"/>
             <RowDefinition Height="Auto"/>
             <RowDefinition Height="Auto"/>
             <RowDefinition Height="Auto"/>
         </Grid.RowDefinitions>
 
-        <!-- Табличное представление дерева сборки -->
-        <!-- Табличное представление дерева сборки -->
-        <DataGrid Grid.Row="0"
-                  ItemsSource="{Binding VisibleNodes}"
-                  AutoGenerateColumns="False"
-                  CanUserAddRows="False"
-                  CanUserDeleteRows="False"
-                  CanUserSortColumns="False"
-                  HeadersVisibility="Column"
-                  GridLinesVisibility="Horizontal"
-                  RowHeaderWidth="0"
-                  
-                  SelectionUnit="Cell">
-            <DataGrid.Columns>
+        <!-- Заголовки колонок. Ширины общие со строками дерева (Columns); граница справа от
+             заголовка перетаскивается мышью, как в DataGrid (см. ColumnThumb_DragDelta). -->
+        <Grid Grid.Row="0" Margin="24,0,0,4">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="22"/>
+                <ColumnDefinition Width="{Binding Columns.NameWidth, Converter={StaticResource ColumnWidthConverter}}"/>
+                <ColumnDefinition Width="{Binding Columns.FolderWidth, Converter={StaticResource ColumnWidthConverter}}"/>
+                <ColumnDefinition Width="{Binding Columns.SaveAsWidth, Converter={StaticResource ColumnWidthConverter}}"/>
+                <ColumnDefinition Width="{Binding Columns.PartNumberWidth, Converter={StaticResource ColumnWidthConverter}}"/>
+                <ColumnDefinition Width="*"/>
+            </Grid.ColumnDefinitions>
+            <DockPanel Grid.Column="1">
+                <Thumb DockPanel.Dock="Right" Tag="Name" Style="{StaticResource ColumnResizeThumbStyle}" DragDelta="ColumnThumb_DragDelta"/>
+                <TextBlock Text="Имя" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
+            </DockPanel>
+            <DockPanel Grid.Column="2">
+                <Thumb DockPanel.Dock="Right" Tag="Folder" Style="{StaticResource ColumnResizeThumbStyle}" DragDelta="ColumnThumb_DragDelta"/>
+                <TextBlock Text="В папке" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
+            </DockPanel>
+            <DockPanel Grid.Column="3">
+                <Thumb DockPanel.Dock="Right" Tag="SaveAs" Style="{StaticResource ColumnResizeThumbStyle}" DragDelta="ColumnThumb_DragDelta"/>
+                <TextBlock Text="Сохранить как" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
+            </DockPanel>
+            <DockPanel Grid.Column="4">
+                <Thumb DockPanel.Dock="Right" Tag="PartNumber" Style="{StaticResource ColumnResizeThumbStyle}" DragDelta="ColumnThumb_DragDelta"/>
+                <TextBlock Text="PartNumber" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
+            </DockPanel>
+        </Grid>
 
-                <!-- Чекбокс "копировать" -->
-                <!--<DataGridTemplateColumn Header="" Width="34">
-                    <DataGridTemplateColumn.CellTemplate>
-                        <DataTemplate DataType="{x:Type vm:AGR_PackNGoNodeVM}">
-                            <CheckBox HorizontalAlignment="Center" VerticalAlignment="Center"
-                                      IsChecked="{Binding ComponentVM.IsChecked, Mode=TwoWay}"/>
-                        </DataTemplate>
-                    </DataGridTemplateColumn.CellTemplate>
-                </DataGridTemplateColumn>-->
+        <TreeView Grid.Row="1" ItemsSource="{Binding Roots}">
+            <TreeView.ItemTemplate>
+                <HierarchicalDataTemplate DataType="{x:Type vm:AGR_PackNGoNodeVM}" ItemsSource="{Binding Children}">
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="22"/>
+                            <!-- Сужается на отступ уровня, чтобы следующие колонки были выровнены -->
+                            <ColumnDefinition>
+                                <ColumnDefinition.Width>
+                                    <MultiBinding Converter="{StaticResource ColumnWidthConverter}">
+                                        <Binding Path="Columns.NameWidth"/>
+                                        <Binding Path="Level"/>
+                                    </MultiBinding>
+                                </ColumnDefinition.Width>
+                            </ColumnDefinition>
+                            <ColumnDefinition Width="{Binding Columns.FolderWidth, Converter={StaticResource ColumnWidthConverter}}"/>
+                            <ColumnDefinition Width="{Binding Columns.SaveAsWidth, Converter={StaticResource ColumnWidthConverter}}"/>
+                            <ColumnDefinition Width="{Binding Columns.PartNumberWidth, Converter={StaticResource ColumnWidthConverter}}"/>
+                        </Grid.ColumnDefinitions>
 
-                <!-- "Компонент" - имя, с отступом по уровню вложенности и кнопкой раскрытия -->
-                <DataGridTemplateColumn Header="Компонент" Width="*" IsReadOnly="True">
-                    <DataGridTemplateColumn.CellTemplate>
-                        <DataTemplate DataType="{x:Type vm:AGR_PackNGoNodeVM}">
-                            <StackPanel Orientation="Horizontal" Margin="{Binding Indent, Converter={StaticResource LeftMarginConverter}}">
-                                <!--<ToggleButton Width="16" Height="16" Margin="0,0,4,0"
-                                              Visibility="{Binding HasChildren, Converter={StaticResource BoolToVisibilityConverter}}"
-                                              IsChecked="{Binding IsExpanded, Mode=TwoWay}"
-                                              Content="{Binding IsExpanded, Converter={StaticResource ExpandGlyphConverter}}"/>-->
-                                <TextBlock Text="{Binding DisplayName}" VerticalAlignment="Center"/>
-                            </StackPanel>
-                        </DataTemplate>
-                    </DataGridTemplateColumn.CellTemplate>
-                </DataGridTemplateColumn>
+                        <!-- Копировать компонент (корень копируется всегда) -->
+                        <CheckBox Grid.Column="0" VerticalAlignment="Center"
+                                  IsEnabled="{Binding CanToggle, Mode=OneTime}"
+                                  IsChecked="{Binding IsChecked, Mode=TwoWay}"/>
 
-                <!-- "Сохранить как" - редактируемое имя файла без расширения. Для покупных
-                     компонентов ячейка неактивна (см. SaveAsNameCellStyle) - их нельзя переименовывать. -->
-                <DataGridTextColumn Header="Сохранить как" Width="*"
-                                     CellStyle="{StaticResource SaveAsNameCellStyle}"
-                                     Binding="{Binding ComponentVM.SaveAsName, Mode=TwoWay, UpdateSourceTrigger=LostFocus}"/>
+                        <TextBlock Grid.Column="1" Text="{Binding DisplayName}" ToolTip="{Binding ComponentVM.FilePath}"
+                                   TextTrimming="CharacterEllipsis" VerticalAlignment="Center" Margin="0,0,6,0"/>
 
-                <!-- PartNumber - только отображение + контекстное меню "Новый". Для покупных
-                     компонентов значение не показывается вообще (DisplayPartNumber - пустая строка
-                     для них), а пункт "Новый" неактивен (см. SetNewCommand.CanExecute). -->
-                <DataGridTemplateColumn Header="PartNumber" Width="2*" CellStyle="{StaticResource PartNumberCellStyle}" IsReadOnly="True">
-                    <DataGridTemplateColumn.CellTemplate>
-                        <DataTemplate DataType="{x:Type vm:AGR_PackNGoNodeVM}">
-                            <TextBlock Text="{Binding ComponentVM.DisplayPartNumber}" VerticalAlignment="Center" Margin="4,0">
-                                <TextBlock.ContextMenu>
-                                    <ContextMenu>
-                                        <MenuItem Header="Новый"
-                                                  Command="{Binding ComponentVM.SetNewCommand}"/>
-                                    </ContextMenu>
-                                </TextBlock.ContextMenu>
-                            </TextBlock>
-                        </DataTemplate>
-                    </DataGridTemplateColumn.CellTemplate>
-                </DataGridTemplateColumn>
+                        <TextBlock Grid.Column="2" Text="{Binding ComponentVM.SourceFolder}" ToolTip="{Binding ComponentVM.SourceFolder}"
+                                   TextTrimming="CharacterEllipsis" VerticalAlignment="Center" Margin="0,0,6,0"/>
 
-            </DataGrid.Columns>
-        </DataGrid>
+                        <!-- "Сохранить как": префикс + редактируемое имя + суффикс. Для не отмеченных
+                             и покупных недоступно (CanRename). -->
+                        <DockPanel Grid.Column="3" Margin="0,1,6,1" IsEnabled="{Binding ComponentVM.CanRename}">
+                            <TextBlock DockPanel.Dock="Left" Text="{Binding ComponentVM.EffectivePrefix}"
+                                       Style="{StaticResource RenamedTextStyle}" VerticalAlignment="Center"/>
+                            <TextBlock DockPanel.Dock="Right" Text="{Binding ComponentVM.EffectiveSuffix}"
+                                       Style="{StaticResource RenamedTextStyle}" VerticalAlignment="Center"/>
+                            <TextBox Text="{Binding ComponentVM.SaveAsName, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                     BorderThickness="0" Background="Transparent" VerticalAlignment="Center" Padding="0">
+                                <TextBox.Style>
+                                    <Style TargetType="TextBox">
+                                        <Setter Property="Foreground" Value="Black"/>
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding ComponentVM.IsRenamed}" Value="True">
+                                                <Setter Property="Foreground" Value="#1E9E1E"/>
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </TextBox.Style>
+                            </TextBox>
+                        </DockPanel>
 
-        <!-- Найти/Заменить -->
-        <StackPanel Grid.Row="1" Orientation="Horizontal" Margin="0,8,0,0">
-            <Button Content="Найти/Заменить" Width="140" HorizontalAlignment="Left"
+                        <!-- PartNumber - только отображение; светло-зелёный фон у новых, ПКМ "Новый" -->
+                        <Border Grid.Column="4" Padding="4,0">
+                            <Border.Style>
+                                <Style TargetType="Border">
+                                    <Setter Property="Background" Value="Transparent"/>
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding ComponentVM.IsNewPartNumber}" Value="True">
+                                            <Setter Property="Background" Value="#C8F7C5"/>
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </Border.Style>
+                            <Border.ContextMenu>
+                                <ContextMenu>
+                                    <MenuItem Header="Новый" Command="{Binding ComponentVM.SetNewCommand}"/>
+                                    <MenuItem Header="Отменить «Новый»" Command="{Binding ComponentVM.ResetNewCommand}"/>
+                                </ContextMenu>
+                            </Border.ContextMenu>
+                            <TextBlock Text="{Binding ComponentVM.DisplayPartNumber}" VerticalAlignment="Center"/>
+                        </Border>
+                    </Grid>
+                </HierarchicalDataTemplate>
+            </TreeView.ItemTemplate>
+        </TreeView>
+
+        <!-- Отметить все / Найти-Заменить -->
+        <StackPanel Grid.Row="2" Orientation="Horizontal" Margin="0,8,0,0">
+            <Button Content="{Binding ToggleAllText}" Width="140" Margin="0,0,8,0"
+                    Command="{Binding ToggleAllCommand}"/>
+            <Button Content="Найти/Заменить..." Width="140"
                     Command="{Binding FindReplaceCommand}"
                     CommandParameter="{Binding RelativeSource={RelativeSource AncestorType=Window}}"/>
         </StackPanel>
 
-        <!-- Сохранить куда -->
-        <Grid Grid.Row="2" Margin="0,10,0,0">
+        <!-- Префикс / суффикс (только для отмеченных) -->
+        <Grid Grid.Row="3" Margin="0,10,0,0">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto"/>
+                <ColumnDefinition Width="Auto"/>
+            </Grid.ColumnDefinitions>
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="Auto"/>
+            </Grid.RowDefinitions>
+            <CheckBox Grid.Row="0" Grid.Column="0" Content="Добавить префикс:" VerticalAlignment="Center" Margin="0,0,8,4"
+                      IsChecked="{Binding UsePrefix}"/>
+            <TextBox Grid.Row="0" Grid.Column="1" Width="120" Margin="0,0,0,4"
+                     IsEnabled="{Binding UsePrefix}"
+                     Text="{Binding Prefix, UpdateSourceTrigger=PropertyChanged}"/>
+            <CheckBox Grid.Row="1" Grid.Column="0" Content="Добавить суффикс:" VerticalAlignment="Center" Margin="0,0,8,0"
+                      IsChecked="{Binding UseSuffix}"/>
+            <TextBox Grid.Row="1" Grid.Column="1" Width="120"
+                     IsEnabled="{Binding UseSuffix}"
+                     Text="{Binding Suffix, UpdateSourceTrigger=PropertyChanged}"/>
+        </Grid>
+
+        <!-- Сохранить в папке -->
+        <Grid Grid.Row="4" Margin="0,10,0,0">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="Auto"/>
                 <ColumnDefinition Width="*"/>
                 <ColumnDefinition Width="Auto"/>
             </Grid.ColumnDefinitions>
-            <TextBlock Text="Сохранить куда:" VerticalAlignment="Center" Margin="0,0,8,0"/>
+            <TextBlock Text="Сохранить в папке:" VerticalAlignment="Center" Margin="0,0,8,0"/>
             <TextBox Grid.Column="1" Text="{Binding SaveFolder, UpdateSourceTrigger=PropertyChanged}"/>
             <Button Grid.Column="2" Content="Обзор..." Width="90" Margin="8,0,0,0"
                     Command="{Binding BrowseFolderCommand}"/>
         </Grid>
 
         <!-- Сохранить / Отмена -->
-        <StackPanel Grid.Row="3" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,14,0,0">
+        <StackPanel Grid.Row="5" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,14,0,0">
             <Button Content="Сохранить" Width="110" Margin="0,0,8,0"
                     Command="{Binding SaveCommand}"
                     CommandParameter="{Binding RelativeSource={RelativeSource AncestorType=Window}}"/>
-            <Button Content="Отмена" Width="110"
+            <Button Content="Отмена" Width="110" IsCancel="True"
                     Command="{Binding CancelCommand}"
                     CommandParameter="{Binding RelativeSource={RelativeSource AncestorType=Window}}"/>
         </StackPanel>
 
-        <!-- Оверлей загрузки на время сохранения (см. IsLoading/LoadingStatus в BaseViewModel,
-             тот же приём, что и в остальных окнах Agrovent, напр. AGR_AssemblyEditVM). -->
-        <Grid Grid.Row="0" Grid.RowSpan="4"
+        <!-- Оверлей загрузки на время сохранения (см. IsLoading/LoadingStatus в BaseViewModel) -->
+        <Grid Grid.Row="0" Grid.RowSpan="6"
               Background="#AAFFFFFF"
               Visibility="{Binding IsLoading, Converter={StaticResource BoolToVisibilityConverter}}">
             <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center">

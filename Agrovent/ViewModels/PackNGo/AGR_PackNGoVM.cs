@@ -24,17 +24,20 @@ namespace Agrovent.ViewModels.PackNGo
 {
     /// <summary>
     /// ViewModel диалога "Pack'n'Go" - расширенная замена штатного Pack and Go SolidWorks.
-    /// Строит табличное дерево всех компонентов активной сборки (с сохранением вложенности),
-    /// позволяет переименовать любой компонент ("Сохранить как"), пометить его как новый -
-    /// партномер при этом просто сбрасывается в пустой (с автоматическим каскадным сбросом
-    /// партномеров всех вышестоящих сборок), выбрать, какие компоненты копировать.
+    /// Строит дерево всех компонентов активной сборки (с сохранением вложенности), позволяет
+    /// выбрать галочками, какие компоненты копировать (у не отмеченных в копиях сборок остаётся
+    /// ссылка на исходный файл), переименовать любой отмеченный компонент ("Сохранить как",
+    /// префикс/суффикс, Найти/Заменить) и пометить его как новый.
+    /// Партномер "нового" компонента в копии просто сбрасывается в пустой; "новизна" вычисляется
+    /// (см. RecalculateNewState): переименован, помечен "Новый" вручную или изменился кто-то из
+    /// детей - поэтому при возврате имени к исходному партномер возвращается сам.
     /// Сам Pack'n'Go НЕ генерирует новые партномера и НЕ создаёт записи Component в БД - состав
     /// сборки в процессе проектирования ещё может измениться, поэтому занимать номер под деталь,
     /// которая, возможно, вообще не попадёт в финальную сборку, не нужно. Реальный партномер
     /// назначается позже, обычной командой "Присвоить новый партномер" (SetNewPartnumberCommand).
     /// Сохранение выполняется в два шага: 1) копирование файлов через нативный
     /// ISldWorks.CopyDocument (см. ExecuteCopyDocument), 2) простановка партномеров (в т.ч. пустых -
-    /// для помеченных как новые) уже в СКОПИРОВАННЫЕ файлы и их сохранение (см. ApplyPartNumbersToCopy) -
+    /// для новых) уже в СКОПИРОВАННЫЕ файлы и их сохранение (см. ApplyPartNumbersToCopy) -
     /// исходные документы при этом никогда не изменяются и не сохраняются.
     /// </summary>
     public class AGR_PackNGoVM : BaseViewModel
@@ -46,11 +49,13 @@ namespace Agrovent.ViewModels.PackNGo
         /// сколько раз файл встречается в структуре сборки.</summary>
         public List<AGR_PackNGoComponentVM> AllComponents { get; } = new List<AGR_PackNGoComponentVM>();
 
-        /// <summary>Плоский список строк, которые сейчас должны быть видны в таблице
-        /// (с учётом свёрнутых/развёрнутых узлов). Именно он - ItemsSource таблицы.</summary>
-        public ObservableCollection<AGR_PackNGoNodeVM> VisibleNodes { get; } = new ObservableCollection<AGR_PackNGoNodeVM>();
+        /// <summary>ItemsSource дерева (один корневой узел).</summary>
+        public ObservableCollection<AGR_PackNGoNodeVM> Roots { get; } = new ObservableCollection<AGR_PackNGoNodeVM>();
 
         public AGR_PackNGoNodeVM RootNode { get; }
+
+        /// <summary>Ширины колонок дерева (меняются перетаскиванием границ в заголовке).</summary>
+        public AGR_PackNGoColumnsVM Columns { get; } = new AGR_PackNGoColumnsVM();
 
         /// <summary>Результат диалога: true - пользователь нажал "Сохранить" и сохранение
         /// прошло успешно; false/null - отмена.</summary>
@@ -61,11 +66,18 @@ namespace Agrovent.ViewModels.PackNGo
             new Dictionary<string, AGR_PackNGoComponentVM>(StringComparer.OrdinalIgnoreCase);
 
         // componentVM -> множество ВСЕХ различных родителей (сборок), в которые он прямо входит
-        // где-либо в дереве. Используется для каскадного распространения "новизны" наверх.
+        // где-либо в дереве. Используется для каскада отметок вверх и для "новизны".
         private readonly Dictionary<AGR_PackNGoComponentVM, HashSet<AGR_PackNGoComponentVM>> _parentsOf =
             new Dictionary<AGR_PackNGoComponentVM, HashSet<AGR_PackNGoComponentVM>>();
 
+        // componentVM (сборка) -> множество её прямых детей. Каскад отметок вниз и "новизна".
+        private readonly Dictionary<AGR_PackNGoComponentVM, HashSet<AGR_PackNGoComponentVM>> _childrenOf =
+            new Dictionary<AGR_PackNGoComponentVM, HashSet<AGR_PackNGoComponentVM>>();
+
         private bool _saveFolderManuallyEdited;
+
+        // Пакетные изменения (каскад отметок, префикс/суффикс) пересчитывают состояние один раз в конце.
+        private bool _suspendRecalculate;
 
         #region CTOR
 
@@ -76,20 +88,20 @@ namespace Agrovent.ViewModels.PackNGo
             _swApp = swApp ?? throw new ArgumentNullException(nameof(swApp));
             _logger = logger;
 
-            // Сама сборка (или деталь) тоже присутствует в таблице - первой строкой (п.1 ТЗ).
+            // Сама сборка (или деталь) тоже присутствует в дереве - корневым узлом.
             var rootVM = GetOrCreateComponentVM(rootComponent);
-            RootNode = new AGR_PackNGoNodeVM(rootVM, null, 0);
-            RootNode.ExpandedChanged += Node_ExpandedChanged;
+            RootNode = CreateNode(rootVM, null, 1);
 
             if (rootComponent.SwDocument is ISwAssembly rootAssembly)
             {
                 BuildChildrenFromRepo(rootAssembly.Configurations.Active.Components, RootNode);
             }
 
-            RebuildVisibleNodes();
+            Roots.Add(RootNode);
+            RecalculateNewState();
 
             rootVM.PropertyChanged += RootVM_PropertyChanged;
-            SaveFolder = BuildDefaultSaveFolder(rootVM.SaveAsName);
+            SaveFolder = BuildDefaultSaveFolder(rootVM.TargetName);
         }
 
         #endregion
@@ -109,28 +121,23 @@ namespace Agrovent.ViewModels.PackNGo
                 return;
             }
 
-            // Группируем прямых потомков ЭТОГО узла по имени/партномеру компонента (т.е. по
-            // фактическому файлу - см. GetOrCreateComponentVM: одному файлу всегда соответствует
-            // один и тот же AGR_PackNGoComponentVM). Несколько одинаковых компонентов на одном
-            // уровне вложенности (например, 3 одинаковых болта в одной подсборке) схлопываются
-            // в одну строку с количеством, вместо N визуально идентичных строк. Один и тот же файл
-            // в РАЗНЫХ подсборках при этом остаётся отдельными строками (группировка - только
-            // среди непосредственных "братьев", а не по всему дереву), но все они по-прежнему
-            // ссылаются на общий ComponentVM, поэтому правки синхронизируются между ними.
-            var order = new List<string>();
-            var groups = new Dictionary<string, (AGR_PackNGoComponentVM componentVM, IXComponent representative, int quantity)>();
+            // Одинаковые файлы среди прямых потомков ЭТОГО узла схлопываются в одну строку с
+            // количеством. Один и тот же файл в РАЗНЫХ подсборках остаётся отдельными строками,
+            // но все они ссылаются на общий ComponentVM (один на файл), поэтому правки синхронны.
+            var order = new List<AGR_PackNGoComponentVM>();
+            var groups = new Dictionary<AGR_PackNGoComponentVM, (IXComponent representative, int quantity)>();
 
             foreach (var xComp in comps)
             {
                 try
                 {
-                    // Фильтруем подавленные / исключённые из спецификации / envelope-компоненты -
-                    // аналогично AGR_XComponentsRepoExtension.AGR_BaseComponents(onlyActive: true).
+                    // Пропускаем только погашенные: они не загружены, свойства и состав из них не
+                    // прочитать, а файла может уже и не быть. Исключённые из спецификации и envelope
+                    // показываем: в целевом изделии их состояние может поменяться, и редактируемая
+                    // копия должна быть под рукой.
                     var state = xComp.State;
                     if (state.HasFlag(ComponentState_e.Suppressed)
-                        || state.HasFlag(ComponentState_e.SuppressedIdMismatch)
-                        || state.HasFlag(ComponentState_e.ExcludedFromBom)
-                        || state.HasFlag(ComponentState_e.Envelope))
+                        || state.HasFlag(ComponentState_e.SuppressedIdMismatch))
                     {
                         continue;
                     }
@@ -150,22 +157,14 @@ namespace Agrovent.ViewModels.PackNGo
 
                     var componentVM = GetOrCreateComponentVM(baseComp);
 
-                    // Ключ группировки: партномер, если он есть, иначе - имя файла. Оба значения
-                    // берутся из общего ComponentVM, так что фактически группировка идёт по
-                    // "одному и тому же файлу", что и требуется (имя и партномер - это как раз
-                    // его атрибуты).
-                    var groupKey = !string.IsNullOrWhiteSpace(componentVM.PartNumber)
-                        ? "PN:" + componentVM.PartNumber
-                        : "NAME:" + componentVM.Name;
-
-                    if (groups.TryGetValue(groupKey, out var existing))
+                    if (groups.TryGetValue(componentVM, out var existing))
                     {
-                        groups[groupKey] = (existing.componentVM, existing.representative, existing.quantity + 1);
+                        groups[componentVM] = (existing.representative, existing.quantity + 1);
                     }
                     else
                     {
-                        groups[groupKey] = (componentVM, xComp, 1);
-                        order.Add(groupKey);
+                        groups[componentVM] = (xComp, 1);
+                        order.Add(componentVM);
                     }
                 }
                 catch (Exception ex)
@@ -174,20 +173,17 @@ namespace Agrovent.ViewModels.PackNGo
                 }
             }
 
-            foreach (var groupKey in order)
+            foreach (var componentVM in order)
             {
-                var group = groups[groupKey];
-                var componentVM = group.componentVM;
+                var group = groups[componentVM];
 
-                var childNode = new AGR_PackNGoNodeVM(componentVM, parentNode, parentNode.Level + 1, group.quantity);
-                childNode.ExpandedChanged += Node_ExpandedChanged;
+                var childNode = CreateNode(componentVM, parentNode, group.quantity);
                 parentNode.Children.Add(childNode);
 
                 RegisterParentRelation(parent: parentNode.ComponentVM, child: componentVM);
 
-                // Спускаемся глубже только если это сборка. Используем "представителя" группы -
-                // структура вложенности у всех одинаковых экземпляров одного и того же файла
-                // идентична (это ведь один и тот же документ), так что достаточно одного.
+                // Спускаемся глубже только если это сборка. Структура у всех экземпляров одного
+                // файла одинакова, так что достаточно "представителя" группы.
                 if (componentVM.ComponentType == AGR_ComponentType_e.Assembly)
                 {
                     IXComponentRepository children = null;
@@ -206,6 +202,14 @@ namespace Agrovent.ViewModels.PackNGo
                     }
                 }
             }
+        }
+
+        private AGR_PackNGoNodeVM CreateNode(AGR_PackNGoComponentVM componentVM, AGR_PackNGoNodeVM parent, int quantity)
+        {
+            return new AGR_PackNGoNodeVM(componentVM, parent, parent == null ? 0 : parent.Level + 1, quantity)
+            {
+                Owner = this
+            };
         }
 
         /// <summary>Возвращает уже существующий ComponentVM для этого файла (если он уже встречался
@@ -230,7 +234,7 @@ namespace Agrovent.ViewModels.PackNGo
             }
 
             var vm = new AGR_PackNGoComponentVM(baseComponent);
-            vm.PartNumberCleared += ComponentVM_PartNumberCleared;
+            vm.StateChanged += ComponentVM_StateChanged;
             _componentVMsByPath[path] = vm;
             AllComponents.Add(vm);
             return vm;
@@ -240,64 +244,204 @@ namespace Agrovent.ViewModels.PackNGo
         {
             if (ReferenceEquals(parent, child)) return;
 
-            if (!_parentsOf.TryGetValue(child, out var set))
+            if (!_parentsOf.TryGetValue(child, out var parents))
             {
-                set = new HashSet<AGR_PackNGoComponentVM>();
-                _parentsOf[child] = set;
+                parents = new HashSet<AGR_PackNGoComponentVM>();
+                _parentsOf[child] = parents;
             }
-            set.Add(parent);
+            parents.Add(parent);
+
+            if (!_childrenOf.TryGetValue(parent, out var children))
+            {
+                children = new HashSet<AGR_PackNGoComponentVM>();
+                _childrenOf[parent] = children;
+            }
+            children.Add(child);
+        }
+
+        private IEnumerable<AGR_PackNGoComponentVM> ParentsOf(AGR_PackNGoComponentVM comp)
+            => _parentsOf.TryGetValue(comp, out var set) ? set : Enumerable.Empty<AGR_PackNGoComponentVM>();
+
+        private IEnumerable<AGR_PackNGoComponentVM> ChildrenOf(AGR_PackNGoComponentVM comp)
+            => _childrenOf.TryGetValue(comp, out var set) ? set : Enumerable.Empty<AGR_PackNGoComponentVM>();
+
+        /// <summary>Все компоненты ниже по дереву (без самого comp).</summary>
+        private HashSet<AGR_PackNGoComponentVM> DescendantsOf(AGR_PackNGoComponentVM comp)
+        {
+            var result = new HashSet<AGR_PackNGoComponentVM>();
+            var stack = new Stack<AGR_PackNGoComponentVM>(ChildrenOf(comp));
+            while (stack.Count > 0)
+            {
+                var c = stack.Pop();
+                if (!result.Add(c)) continue;
+                foreach (var d in ChildrenOf(c)) stack.Push(d);
+            }
+            return result;
         }
 
         #endregion
 
-        #region Каскадное распространение "новизны" вверх по дереву
+        #region Отметки (каскад по дереву)
 
         /// <summary>
-        /// Когда у компонента сбрасывается партномер (пользователь переименовал деталь либо явно
-        /// выбрал "Новый" в контекстном меню), все сборки, в которые этот компонент прямо входит,
-        /// тоже должны получить новый партномер - ведь их состав фактически изменился. Каждая такая
-        /// сборка сама вызовет ClearPartNumber(), которая (если значение реально изменилось) снова
-        /// поднимет PartNumberCleared - и распространение продолжится вверх по дереву само собой,
-        /// пока не дойдёт до корневой сборки. Явной рекурсии тут не нужно.
+        /// Отметка компонента (общая для всех его вхождений в дерево):
+        /// - отметка отмечает всех потомков и всех предков (копию детали иначе никто не будет
+        ///   использовать: сборка-родитель без копии ссылается на исходник);
+        /// - снятие снимает потомков, кроме тех, что ещё входят в другую отмеченную сборку.
+        /// Корень копируется всегда и не снимается.
         /// </summary>
-        private void ComponentVM_PartNumberCleared(object sender, EventArgs e)
+        public void SetChecked(AGR_PackNGoComponentVM comp, bool value)
         {
-            if (sender is not AGR_PackNGoComponentVM child) return;
-            if (!_parentsOf.TryGetValue(child, out var parents)) return;
+            if (!value && ReferenceEquals(comp, RootNode.ComponentVM)) return;
 
-            foreach (var parent in parents)
+            RunBatch(() =>
             {
-                parent.ClearPartNumber();
-            }
-        }
+                comp.SetCheckedSilently(value);
 
-        #endregion
-
-        #region Видимые строки (сворачивание/разворачивание сборок)
-
-        private void Node_ExpandedChanged(object sender, EventArgs e) => RebuildVisibleNodes();
-
-        private void RebuildVisibleNodes()
-        {
-            VisibleNodes.Clear();
-            AddVisible(RootNode);
-
-            void AddVisible(AGR_PackNGoNodeVM node)
-            {
-                VisibleNodes.Add(node);
-                if (node.IsExpanded)
+                if (value)
                 {
-                    foreach (var child in node.Children)
+                    foreach (var d in DescendantsOf(comp)) d.SetCheckedSilently(true);
+
+                    var stack = new Stack<AGR_PackNGoComponentVM>(ParentsOf(comp));
+                    while (stack.Count > 0)
                     {
-                        AddVisible(child);
+                        var p = stack.Pop();
+                        if (p.IsChecked) continue;
+                        p.SetCheckedSilently(true);
+                        foreach (var pp in ParentsOf(p)) stack.Push(pp);
                     }
                 }
+                else
+                {
+                    // Повторяем, пока что-то меняется: у потомка может быть несколько родителей
+                    // внутри снимаемой ветки, и порядок обхода не важен.
+                    var descendants = DescendantsOf(comp);
+                    bool changed;
+                    do
+                    {
+                        changed = false;
+                        foreach (var d in descendants)
+                        {
+                            if (!d.IsChecked || ParentsOf(d).Any(p => p.IsChecked)) continue;
+                            d.SetCheckedSilently(false);
+                            changed = true;
+                        }
+                    } while (changed);
+                }
+            });
+        }
+
+        /// <summary>Все компоненты отмечены (для текста кнопки "Отметить все"/"Снять все").</summary>
+        public bool IsAllChecked => AllComponents.All(c => c.IsChecked);
+
+        public string ToggleAllText => IsAllChecked ? "Снять все" : "Отметить все";
+
+        #endregion
+
+        #region "Новизна" партномеров
+
+        private void ComponentVM_StateChanged(object sender, EventArgs e)
+        {
+            if (_suspendRecalculate) return;
+            RecalculateNewState();
+        }
+
+        private void RunBatch(Action action)
+        {
+            var wasSuspended = _suspendRecalculate;
+            _suspendRecalculate = true;
+            try
+            {
+                action();
+            }
+            finally
+            {
+                _suspendRecalculate = wasSuspended;
+            }
+            if (!wasSuspended) RecalculateNewState();
+        }
+
+        /// <summary>
+        /// Пересчитывает IsNewPartNumber всех компонентов. Компонент "изменён", если он копируется
+        /// и переименован, помечен "Новый" вручную или изменился кто-то из его отмеченных детей
+        /// (состав сборки фактически другой). Партномер в копии пуст у изменённых и у тех, у кого
+        /// его не было изначально. Не отмеченные не копируются - их партномер не трогаем.
+        /// </summary>
+        private void RecalculateNewState()
+        {
+            var changed = new Dictionary<AGR_PackNGoComponentVM, bool>();
+
+            foreach (var comp in AllComponents)
+            {
+                var isNew = !comp.IsPurchased && (IsChanged(comp) || comp.HasNoOriginalPartNumber);
+                comp.SetIsNewPartNumber(isNew);
+            }
+
+            OnPropertyChanged(nameof(IsAllChecked));
+            OnPropertyChanged(nameof(ToggleAllText));
+            System.Windows.Input.CommandManager.InvalidateRequerySuggested();
+
+            bool IsChanged(AGR_PackNGoComponentVM comp)
+            {
+                if (changed.TryGetValue(comp, out var cached)) return cached;
+                changed[comp] = false; // защита от циклов (в сборках SW их быть не должно)
+
+                var result = comp.CanRename
+                             && (comp.IsMarkedNew
+                                 || comp.IsRenamed
+                                 || ChildrenOf(comp).Any(IsChanged));
+                changed[comp] = result;
+                return result;
             }
         }
 
         #endregion
 
-        #region SaveFolder ("Сохранить куда")
+        #region Префикс / суффикс
+
+        private bool _usePrefix;
+        public bool UsePrefix
+        {
+            get => _usePrefix;
+            set { if (Set(ref _usePrefix, value)) ApplyAffixes(); }
+        }
+
+        private string _prefix = string.Empty;
+        public string Prefix
+        {
+            get => _prefix;
+            set { if (Set(ref _prefix, value ?? string.Empty)) ApplyAffixes(); }
+        }
+
+        private bool _useSuffix;
+        public bool UseSuffix
+        {
+            get => _useSuffix;
+            set { if (Set(ref _useSuffix, value)) ApplyAffixes(); }
+        }
+
+        private string _suffix = string.Empty;
+        public string Suffix
+        {
+            get => _suffix;
+            set { if (Set(ref _suffix, value ?? string.Empty)) ApplyAffixes(); }
+        }
+
+        /// <summary>Передаёт префикс/суффикс всем компонентам; применяются они только к отмеченным
+        /// и не покупным (см. AGR_PackNGoComponentVM.TargetName).</summary>
+        private void ApplyAffixes()
+        {
+            var prefix = UsePrefix ? Prefix : string.Empty;
+            var suffix = UseSuffix ? Suffix : string.Empty;
+            RunBatch(() =>
+            {
+                foreach (var comp in AllComponents) comp.SetAffixes(prefix, suffix);
+            });
+        }
+
+        #endregion
+
+        #region SaveFolder ("Сохранить в папке")
 
         private string _saveFolder = string.Empty;
         public string SaveFolder
@@ -309,10 +453,10 @@ namespace Agrovent.ViewModels.PackNGo
         private void RootVM_PropertyChanged(object sender, System.ComponentModel.PropertyChangedEventArgs e)
         {
             // Пока пользователь не выбрал папку вручную, держим значение по умолчанию
-            // синхронизированным с именем "Сохранить как" главной сборки.
-            if (e.PropertyName == nameof(AGR_PackNGoComponentVM.SaveAsName) && !_saveFolderManuallyEdited)
+            // синхронизированным с итоговым именем главной сборки.
+            if (e.PropertyName == nameof(AGR_PackNGoComponentVM.TargetName) && !_saveFolderManuallyEdited)
             {
-                SaveFolder = BuildDefaultSaveFolder(RootNode.ComponentVM.SaveAsName);
+                SaveFolder = BuildDefaultSaveFolder(RootNode.ComponentVM.TargetName);
             }
         }
 
@@ -322,65 +466,24 @@ namespace Agrovent.ViewModels.PackNGo
             return Path.Combine(baseFolder, rootSaveAsName ?? string.Empty);
         }
 
-        #region BrowseFolderCommand
-
-        private ICommand _browseFolderCommand;
-        public ICommand BrowseFolderCommand => _browseFolderCommand ??= new RelayCommand(_ => OnBrowseFolder());
-
-        private void OnBrowseFolder()
-        {
-            using var dialog = new System.Windows.Forms.FolderBrowserDialog
-            {
-                Description = "Выберите папку для сохранения",
-                SelectedPath = Directory.Exists(SaveFolder) ? SaveFolder : (AGR_Options.LocalWorkFolder ?? string.Empty)
-            };
-
-            if (dialog.ShowDialog() == System.Windows.Forms.DialogResult.OK)
-            {
-                _saveFolderManuallyEdited = true;
-                SaveFolder = dialog.SelectedPath;
-            }
-        }
-
         #endregion
 
-        #endregion
+        #region Найти/Заменить
 
-        #region FindReplaceCommand
-
-        private ICommand _findReplaceCommand;
-        public ICommand FindReplaceCommand => _findReplaceCommand ??= new RelayCommand(OnFindReplace);
-
-        private void OnFindReplace(object parameter)
-        {
-            var frVm = new AGR_PackNGoFindReplaceVM();
-            var frWindow = new AGR_PackNGoFindReplaceWindow
-            {
-                DataContext = frVm,
-                Owner = parameter as Window,
-                Topmost = true
-            };
-
-            var result = frWindow.ShowDialog();
-            if (result == true && !string.IsNullOrEmpty(frVm.FindWhat))
-            {
-                ApplyFindReplace(frVm.FindWhat, frVm.ReplaceWith ?? string.Empty);
-            }
-        }
-
-        /// <summary>Применяет замену части строки в поле "Сохранить как" ко всем уникальным
-        /// компонентам, чьё текущее имя содержит искомую подстроку (п. "Найти/Заменить" ТЗ).</summary>
+        /// <summary>Применяет замену части строки в поле "Сохранить как" (без префикса/суффикса)
+        /// к отмеченным, не покупным компонентам, чьё имя содержит искомую подстроку.</summary>
         private void ApplyFindReplace(string findWhat, string replaceWith)
         {
-            foreach (var comp in AllComponents.ToList())
+            RunBatch(() =>
             {
-                if (comp.SaveAsName?.IndexOf(findWhat, StringComparison.OrdinalIgnoreCase) >= 0)
+                foreach (var comp in AllComponents.Where(c => c.CanRename))
                 {
-                    // Через публичный сеттер - он сам сбросит PartNumber и запустит каскад вверх,
-                    // как и при обычном редактировании ячейки пользователем.
-                    comp.SaveAsName = ReplaceIgnoreCase(comp.SaveAsName, findWhat, replaceWith);
+                    if (comp.SaveAsName?.IndexOf(findWhat, StringComparison.OrdinalIgnoreCase) >= 0)
+                    {
+                        comp.SaveAsName = ReplaceIgnoreCase(comp.SaveAsName, findWhat, replaceWith);
+                    }
                 }
-            }
+            });
         }
 
         private static string ReplaceIgnoreCase(string source, string find, string replace)
@@ -402,7 +505,73 @@ namespace Agrovent.ViewModels.PackNGo
 
         #endregion
 
-        #region SaveCommand / CancelCommand
+        #region COMMANDS
+
+        #region ToggleAllCommand
+        private ICommand _ToggleAllCommand;
+        public ICommand ToggleAllCommand => _ToggleAllCommand
+            ??= new RelayCommand(OnToggleAllCommandExecuted, CanToggleAllCommandExecute);
+        private bool CanToggleAllCommandExecute(object p) => !IsSaving;
+        private void OnToggleAllCommandExecuted(object p)
+        {
+            var value = !IsAllChecked;
+            var root = RootNode.ComponentVM;
+            RunBatch(() =>
+            {
+                foreach (var comp in AllComponents)
+                {
+                    if (!value && ReferenceEquals(comp, root)) continue; // корень копируется всегда
+                    comp.SetCheckedSilently(value);
+                }
+            });
+        }
+        #endregion
+
+        #region BrowseFolderCommand
+        private ICommand _BrowseFolderCommand;
+        public ICommand BrowseFolderCommand => _BrowseFolderCommand
+            ??= new RelayCommand(OnBrowseFolderCommandExecuted, CanBrowseFolderCommandExecute);
+        private bool CanBrowseFolderCommandExecute(object p) => true;
+        private void OnBrowseFolderCommandExecuted(object p)
+        {
+            using var dialog = new System.Windows.Forms.FolderBrowserDialog
+            {
+                Description = "Выберите папку для сохранения",
+                SelectedPath = Directory.Exists(SaveFolder) ? SaveFolder : (AGR_Options.LocalWorkFolder ?? string.Empty)
+            };
+
+            if (dialog.ShowDialog() == System.Windows.Forms.DialogResult.OK)
+            {
+                _saveFolderManuallyEdited = true;
+                SaveFolder = dialog.SelectedPath;
+            }
+        }
+        #endregion
+
+        #region FindReplaceCommand
+        private ICommand _FindReplaceCommand;
+        public ICommand FindReplaceCommand => _FindReplaceCommand
+            ??= new RelayCommand(OnFindReplaceCommandExecuted, CanFindReplaceCommandExecute);
+        private bool CanFindReplaceCommandExecute(object p) => AllComponents.Any(c => c.CanRename);
+        private void OnFindReplaceCommandExecuted(object p)
+        {
+            var frVm = new AGR_PackNGoFindReplaceVM();
+            var frWindow = new AGR_PackNGoFindReplaceWindow
+            {
+                DataContext = frVm,
+                Owner = p as Window,
+                Topmost = true
+            };
+
+            var result = frWindow.ShowDialog();
+            if (result == true && !string.IsNullOrEmpty(frVm.FindWhat))
+            {
+                ApplyFindReplace(frVm.FindWhat, frVm.ReplaceWith ?? string.Empty);
+            }
+        }
+        #endregion
+
+        #region SaveCommand
 
         private bool _isSaving;
         public bool IsSaving
@@ -411,10 +580,11 @@ namespace Agrovent.ViewModels.PackNGo
             private set => Set(ref _isSaving, value);
         }
 
-        private ICommand _saveCommand;
-        public ICommand SaveCommand => _saveCommand ??= new RelayCommand(async p => await OnSaveAsync(p), _ => !IsSaving);
-
-        private async Task OnSaveAsync(object parameter)
+        private ICommand _SaveCommand;
+        public ICommand SaveCommand => _SaveCommand
+            ??= new RelayCommand(OnSaveCommandExecuted, CanSaveCommandExecute);
+        private bool CanSaveCommandExecute(object p) => !IsSaving;
+        private void OnSaveCommandExecuted(object p)
         {
             if (IsSaving) return;
 
@@ -431,18 +601,16 @@ namespace Agrovent.ViewModels.PackNGo
                 return;
             }
 
+            if (!ValidateTargetNames(checkedComponents)) return;
+
             IsSaving = true;
             IsLoading = true;
             try
             {
                 Directory.CreateDirectory(SaveFolder);
 
-                // 1. Копируем файлы через нативный ISldWorks.CopyDocument - как и в
-                // ComponentVersionService.CopyFilesToStorageAsync. В отличие от штатного
-                // SW Pack and Go, здесь мы полностью сами задаём целевые пути (без
-                // приведения имён к верхнему регистру и без схемы префикс/суффикс).
-                // Закрытие всех документов без сохранения выполняется внутри метода,
-                // непосредственно перед копированием - точно так же, как в CopyFilesToStorageAsync.
+                // 1. Копируем отмеченные файлы через нативный ISldWorks.CopyDocument - как и в
+                // ComponentVersionService.CopyFilesToStorageAsync. Целевые пути задаём сами.
                 LoadingStatus = "Копирование файлов...";
                 var copyOk = ExecuteCopyDocument(checkedComponents);
                 if (!copyOk)
@@ -453,27 +621,18 @@ namespace Agrovent.ViewModels.PackNGo
                     return;
                 }
 
-
-
                 //Проверяем на readonly файлы, если есть - снимаем чтение
                 LoadingStatus = "Проверка файлов 'только для чтения'...";
                 CheckReadOnlyFiles();
 
-
-                // 2. Партномера записываем не в исходник, а в СКОПИРОВАННЫЕ файлы: открываем
-                // скопированную сборку, обходим её компоненты и для каждого, у которого значение
-                // отличается от того, что нужно по диалогу, проставляем свойство PartNumber и
-                // сохраняем документ. Для компонентов, помеченных как "новые" (переименованные
-                // либо явно очищенные через ПКМ), значение просто сбрасывается в пустое - реальный
-                // новый партномер и запись Component в БД создаются позже, штатной командой
-                // "Присвоить новый партномер" (SetNewPartnumberCommand), когда пользователь
-                // окончательно определится с составом сборки. Здесь этим специально не занимаемся,
-                // чтобы не занимать номера впустую под детали, которые могут ещё поменяться.
+                // 2. Партномера записываем не в исходник, а в СКОПИРОВАННЫЕ файлы. Для новых
+                // значение просто сбрасывается в пустое - реальный номер и запись Component в БД
+                // создаются позже командой "Присвоить новый партномер".
                 LoadingStatus = "Простановка партномеров в скопированных файлах...";
                 ApplyPartNumbersToCopy(checkedComponents);
 
                 DialogResult = true;
-                (parameter as Window)?.Close();
+                (p as Window)?.Close();
             }
             catch (Exception ex)
             {
@@ -486,15 +645,64 @@ namespace Agrovent.ViewModels.PackNGo
                 IsLoading = false;
             }
         }
+        #endregion
+
+        #region CancelCommand
+        private ICommand _CancelCommand;
+        public ICommand CancelCommand => _CancelCommand
+            ??= new RelayCommand(OnCancelCommandExecuted, CanCancelCommandExecute);
+        private bool CanCancelCommandExecute(object p) => true;
+        private void OnCancelCommandExecuted(object p)
+        {
+            DialogResult = false;
+            (p as Window)?.Close();
+        }
+        #endregion
+
+        #endregion
+
+        #region Сохранение
+
+        private string GetTargetPath(AGR_PackNGoComponentVM comp)
+            => Path.Combine(SaveFolder, comp.TargetName + Path.GetExtension(comp.FilePath));
+
+        /// <summary>Пустые имена, недопустимые символы и совпадение итоговых имён у разных файлов
+        /// (одинаковое имя в одной папке - один файл перезапишет другой).</summary>
+        private bool ValidateTargetNames(List<AGR_PackNGoComponentVM> checkedComponents)
+        {
+            var invalidChars = Path.GetInvalidFileNameChars();
+            var bad = checkedComponents
+                .Where(c => string.IsNullOrWhiteSpace(c.TargetName) || c.TargetName.IndexOfAny(invalidChars) >= 0)
+                .Select(c => c.Name)
+                .ToList();
+            if (bad.Count > 0)
+            {
+                MessageBox.Show("Пустое имя или недопустимые символы в имени:\n" + string.Join("\n", bad),
+                    "Pack'n'Go", MessageBoxButton.OK, MessageBoxImage.Warning);
+                return false;
+            }
+
+            var duplicates = checkedComponents
+                .GroupBy(GetTargetPath, StringComparer.OrdinalIgnoreCase)
+                .Where(g => g.Count() > 1)
+                .Select(g => $"{Path.GetFileName(g.Key)}: {string.Join(", ", g.Select(c => c.Name))}")
+                .ToList();
+            if (duplicates.Count > 0)
+            {
+                MessageBox.Show("Разные компоненты получат одинаковое имя:\n" + string.Join("\n", duplicates),
+                    "Pack'n'Go", MessageBoxButton.OK, MessageBoxImage.Warning);
+                return false;
+            }
+
+            return true;
+        }
 
         /// <summary>
         /// Копирует файлы через нативный ISldWorks.CopyDocument - тот же метод, который
         /// используется в ComponentVersionService.CopyFilesToStorageAsync/CopyFilesToProdAsync.
-        /// В отличие от штатного SolidWorks Pack and Go (IPackAndGo), CopyDocument принимает
-        /// явные пары "исходный путь -> целевой путь" для каждого файла и ничего не приводит
-        /// к верхнему регистру и не навязывает единую схему переименования (префикс/суффикс) -
-        /// именно поэтому он и подходит здесь: каждый компонент переименовывается ровно так,
-        /// как указано в "Сохранить как".
+        /// CopyDocument принимает явные пары "исходный путь -> целевой путь" для каждого файла.
+        /// Файлы, которых нет в списке (не отмеченные), не копируются - ссылки на них в копиях
+        /// сборок остаются на исходные файлы.
         /// </summary>
         private bool ExecuteCopyDocument(List<AGR_PackNGoComponentVM> checkedComponents)
         {
@@ -510,16 +718,14 @@ namespace Agrovent.ViewModels.PackNGo
                     if (string.IsNullOrEmpty(comp.FilePath)) continue;
                     if (comp.FilePath.Contains("Local\\Temp")) continue;
 
-                    var ext = Path.GetExtension(comp.FilePath);
                     sourceList.Add(comp.FilePath);
-                    targetList.Add(Path.Combine(SaveFolder, comp.SaveAsName + ext));
+                    targetList.Add(GetTargetPath(comp));
 
                     if (comp.HasDrawing)
                     {
                         var drawSource = Path.ChangeExtension(comp.FilePath, ".slddrw");
-                        var drawExt = Path.GetExtension(drawSource);
                         sourceList.Add(drawSource);
-                        targetList.Add(Path.Combine(SaveFolder, comp.SaveAsName + drawExt));
+                        targetList.Add(Path.Combine(SaveFolder, comp.TargetName + Path.GetExtension(drawSource)));
                     }
                 }
 
@@ -546,9 +752,7 @@ namespace Agrovent.ViewModels.PackNGo
                 var targetFile = targetArray[rootIndex];
 
                 // 3. Закрываем все документы без сохранения перед копированием - как и в
-                // CopyFilesToStorageAsync (swApp.Sw.CloseAllDocuments(true), true - подавляет
-                // запросы на сохранение). Партномера уже записаны в БД на предыдущем шаге,
-                // сами файлы на диске мы не трогаем.
+                // CopyFilesToStorageAsync (true - подавляет запросы на сохранение).
                 _logger?.LogDebug("Pack'n'Go: закрытие всех документов перед копированием.");
                 _swApp.Sw.CloseAllDocuments(true);
 
@@ -578,26 +782,24 @@ namespace Agrovent.ViewModels.PackNGo
 
         /// <summary>
         /// Проставляет партномера в уже СКОПИРОВАННЫЕ файлы (а не в исходники): открывает
-        /// скопированную корневую сборку/деталь, обходит её компоненты и для каждого, у которого
-        /// значение в копии отличается от того, что решено в диалоге (новое сгенерированное или
-        /// явно очищенное), записывает свойство PartNumber и сохраняет документ. По завершении
-        /// закрывает все документы, открытые для этой операции (без повторного сохранения -
-        /// нужное уже сохранено явно).
+        /// скопированную корневую сборку/деталь, обходит её компоненты и для каждого скопированного
+        /// (сопоставление по полному пути копии), у которого значение в копии отличается от
+        /// решённого в диалоге, записывает свойство PartNumber и сохраняет документ.
+        /// Не отмеченные компоненты в копии - это исходные файлы, их не трогаем.
         /// </summary>
         private void ApplyPartNumbersToCopy(List<AGR_PackNGoComponentVM> checkedComponents)
         {
             try
             {
-                // Ключ - имя файла без расширения ("Сохранить как"), под которым компонент
-                // сейчас лежит в копии; значение - соответствующий ComponentVM из диалога.
-                var lookup = checkedComponents
-                    .Where(c => !string.IsNullOrEmpty(c.SaveAsName))
-                    .GroupBy(c => c.SaveAsName, StringComparer.OrdinalIgnoreCase)
-                    .ToDictionary(g => g.Key, g => g.First(), StringComparer.OrdinalIgnoreCase);
+                // Ключ - полный путь копии; значение - соответствующий ComponentVM из диалога.
+                var lookup = new Dictionary<string, AGR_PackNGoComponentVM>(StringComparer.OrdinalIgnoreCase);
+                foreach (var comp in checkedComponents.Where(c => !string.IsNullOrEmpty(c.FilePath)))
+                {
+                    lookup[Path.GetFullPath(GetTargetPath(comp))] = comp;
+                }
 
                 var rootComp = RootNode.ComponentVM;
-                var rootExt = Path.GetExtension(rootComp.FilePath);
-                var rootCopyPath = Path.Combine(SaveFolder, rootComp.SaveAsName + rootExt);
+                var rootCopyPath = GetTargetPath(rootComp);
 
                 if (!File.Exists(rootCopyPath))
                 {
@@ -624,7 +826,7 @@ namespace Agrovent.ViewModels.PackNGo
                 }
 
                 var rootCopyComponent = viewModelCache.GetOrCreate(rootDoc, d => componentFactory.CreateComponent(d));
-                if (TryApplyPartNumber(rootCopyComponent, rootComp.SaveAsName, lookup))
+                if (TryApplyPartNumber(rootCopyComponent, rootComp))
                 {
                     AddDocToSave(docsToSave, rootDoc);
                 }
@@ -657,12 +859,6 @@ namespace Agrovent.ViewModels.PackNGo
             {
                 _logger?.LogError(ex, "Ошибка при простановке партномеров в скопированных файлах.");
             }
-            finally
-            {
-                // Закрываем всё, что открывали для этой операции. Нужное уже сохранено явно выше,
-                // поэтому подавление диалога сохранения (true) здесь безопасно.
-                //_swApp.Sw.CloseAllDocuments(true);
-            }
         }
 
         private void ApplyToChildrenRecursive(IXComponentRepository repo,
@@ -684,15 +880,25 @@ namespace Agrovent.ViewModels.PackNGo
             {
                 try
                 {
+                    var state = xComp.State;
+                    if (state.HasFlag(ComponentState_e.Suppressed)
+                        || state.HasFlag(ComponentState_e.SuppressedIdMismatch))
+                    {
+                        continue;
+                    }
+
                     var baseComp = xComp.AGR_BaseComponent();
                     if (baseComp == null) continue;
 
                     var filePath = (baseComp as IAGR_HasFile)?.CurrentModelFilePath
                                    ?? baseComp.SwDocument?.Path;
-                    var fileNameNoExt = string.IsNullOrEmpty(filePath) ? null : Path.GetFileNameWithoutExtension(filePath);
+                    if (string.IsNullOrEmpty(filePath)) continue;
 
-                    if (fileNameNoExt != null
-                        && TryApplyPartNumber(baseComp, fileNameNoExt, lookup)
+                    // Не скопированный компонент - это исходный файл: не пишем в него и не спускаемся
+                    // внутрь (отмеченных детей у не отмеченной сборки не бывает, см. SetChecked).
+                    if (!lookup.TryGetValue(Path.GetFullPath(filePath), out var dialogComponentVM)) continue;
+
+                    if (TryApplyPartNumber(baseComp, dialogComponentVM)
                         && baseComp.SwDocument is ISwDocument3D swDoc3D)
                     {
                         AddDocToSave(docsToSave, swDoc3D);
@@ -723,16 +929,13 @@ namespace Agrovent.ViewModels.PackNGo
             }
         }
 
-        /// <summary>Если для этого файла (по имени без расширения) в диалоге есть решение
-        /// (SaveAsName -> ComponentVM) и записанное сейчас в копии значение отличается от того,
-        /// что нужно - записывает правильное значение в копию (через тот же IAGR_BaseComponent.PartNumber,
-        /// т.е. TryWriteProperty, но уже на объекте, представляющем СКОПИРОВАННЫЙ документ).
-        /// Возвращает true, если запись действительно произошла (документ нужно будет сохранить).</summary>
-        private bool TryApplyPartNumber(IAGR_BaseComponent copyComponent, string fileNameNoExt,
-            Dictionary<string, AGR_PackNGoComponentVM> lookup)
+        /// <summary>Если записанный сейчас в копии партномер отличается от решённого в диалоге -
+        /// записывает правильное значение в копию (через IAGR_BaseComponent.PartNumber, но уже на
+        /// объекте, представляющем СКОПИРОВАННЫЙ документ). Возвращает true, если запись произошла
+        /// (документ нужно будет сохранить).</summary>
+        private bool TryApplyPartNumber(IAGR_BaseComponent copyComponent, AGR_PackNGoComponentVM dialogComponentVM)
         {
-            if (string.IsNullOrEmpty(fileNameNoExt)) return false;
-            if (!lookup.TryGetValue(fileNameNoExt, out var dialogComponentVM)) return false;
+            if (dialogComponentVM.IsPurchased) return false;
 
             var targetPn = dialogComponentVM.PartNumber ?? string.Empty;
             var currentPn = copyComponent.PartNumber ?? string.Empty;
@@ -770,13 +973,6 @@ namespace Agrovent.ViewModels.PackNGo
 
             docsToSave[path] = model;
         }
-
-        private ICommand _cancelCommand;
-        public ICommand CancelCommand => _cancelCommand ??= new RelayCommand(p =>
-        {
-            DialogResult = false;
-            (p as Window)?.Close();
-        });
 
         #endregion
     }

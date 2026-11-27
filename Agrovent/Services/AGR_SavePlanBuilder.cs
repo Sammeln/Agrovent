@@ -112,8 +112,8 @@ namespace Agrovent.Services
                 }
                 else if (!identity.Versions.Contains(marker.Version))
                 {
-                    errors.Add($"{comp.Name} ({marker.PartNumber}): версии v{marker.Version} из маркера нет в БД.");
-                    entries.RemoveAt(i);
+                    //errors.Add($"{comp.Name} ({marker.PartNumber}): версии v{marker.Version} из маркера нет в БД.");
+                    //entries.RemoveAt(i);
                 }
             }
 

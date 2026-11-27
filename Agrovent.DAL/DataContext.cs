@@ -1,4 +1,4 @@
-﻿using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Agrovent.Infrastructure.Interfaces;
 using AgroventInfrastructure.Interfaces.Entities.Components;
@@ -9,6 +9,10 @@ using AgroventInfrastructure.Entities.Base;
 using AgroventInfrastructure.Entities.Components;
 using AgroventInfrastructure.Entities.Projects;
 using AgroventInfrastructure.Entities.TechProcess;
+using AgroventInfrastructure.Entities.Erp;
+using AgroventInfrastructure.Entities.Jobs;
+using AgroventInfrastructure.Entities.Release;
+using AgroventInfrastructure.Entities.Users;
 
 namespace Agrovent.DAL
 {
@@ -33,6 +37,19 @@ namespace Agrovent.DAL
         public DbSet<TemplateOperation> TemplateOperations { get; set; }
         public DbSet<TechnologicalProcess> TechProcesses { get; set; }
         public DbSet<ComponentEditLock> ComponentEditLocks { get; set; }
+
+        // --- Этап 1: ядро для BatchHelper / Dispatcher (SQL-скрипт 06 от 2026-11-20) ---
+        public DbSet<ReleaseRecord> ReleaseRecords { get; set; }
+        public DbSet<Job> Jobs { get; set; }
+        public DbSet<ArtifactPlacement> ArtifactPlacements { get; set; }
+        public DbSet<Role> Roles { get; set; }
+        public DbSet<UserRole> UserRoles { get; set; }
+        public DbSet<SyncState> SyncStates { get; set; }
+        public DbSet<ErpBomMirror> ErpBomMirror { get; set; }
+        public DbSet<ErpLabourMirror> ErpLabourMirror { get; set; }
+
+        // --- Этап 2.6: очередь ручного разбора автосопоставления (SQL-скрипт 08 от 2026-11-26) ---
+        public DbSet<ArticleMatchQueue> ArticleMatchQueue { get; set; }
 
         #endregion
 
@@ -223,6 +240,108 @@ namespace Agrovent.DAL
             modelBuilder.Entity<ComponentEditLock>()
                 .HasOne(l => l.User).WithMany().HasForeignKey(l => l.UserId)
                 .OnDelete(DeleteBehavior.Restrict);
+
+            // --- Этап 1: ядро для BatchHelper / Dispatcher (SQL-скрипт 06 от 2026-11-20) ---
+            // Таблицы созданы вручную SQL-скриптом; миграции не используем.
+
+            // Enum-ы во всех новых таблицах хранятся строками (text в БД).
+            modelBuilder.Entity<ReleaseRecord>(entity =>
+            {
+                entity.Property(r => r.Action).HasConversion<string>();
+                entity.HasIndex(r => r.ComponentVersionId);
+                entity.HasIndex(r => r.CreatedAt);
+                entity.HasOne(r => r.ComponentVersion)
+                    .WithMany()
+                    .HasForeignKey(r => r.ComponentVersionId)
+                    .OnDelete(DeleteBehavior.Cascade);
+                entity.HasOne(r => r.User)
+                    .WithMany()
+                    .HasForeignKey(r => r.UserId)
+                    .OnDelete(DeleteBehavior.Restrict);
+            });
+
+            modelBuilder.Entity<Job>(entity =>
+            {
+                entity.Property(j => j.Type).HasConversion<string>();
+                entity.Property(j => j.Status).HasConversion<string>();
+                entity.Property(j => j.Payload).HasColumnType("jsonb");
+                // Выборка очереди: следующие Pending по приоритету и времени (частичный индекс).
+                entity.HasIndex(j => new { j.Priority, j.CreatedAt })
+                    .HasFilter("\"Status\" = 'Pending'")
+                    .HasDatabaseName("IX_Jobs_Pending");
+                entity.HasIndex(j => j.ComponentVersionId);
+                entity.HasOne(j => j.ComponentVersion)
+                    .WithMany()
+                    .HasForeignKey(j => j.ComponentVersionId)
+                    .OnDelete(DeleteBehavior.Cascade);
+                entity.HasOne(j => j.ReleaseRecord)
+                    .WithMany()
+                    .HasForeignKey(j => j.ReleaseRecordId)
+                    .OnDelete(DeleteBehavior.SetNull);
+            });
+
+            modelBuilder.Entity<ArtifactPlacement>(entity =>
+            {
+                entity.Property(p => p.Target).HasConversion<string>();
+                entity.Property(p => p.State).HasConversion<string>();
+                entity.HasIndex(p => new { p.ComponentFileId, p.Target, p.Path }).IsUnique();
+                entity.HasIndex(p => p.State);
+                entity.HasOne(p => p.ComponentFile)
+                    .WithMany()
+                    .HasForeignKey(p => p.ComponentFileId)
+                    .OnDelete(DeleteBehavior.Cascade);
+            });
+
+            // Авторизация: логин уникален, NULL разрешён, пока логины не заполнены всем.
+            modelBuilder.Entity<UserEntity>()
+                .HasIndex(u => u.Login)
+                .IsUnique()
+                .HasFilter("\"Login\" IS NOT NULL")
+                .HasDatabaseName("UX_Users_Login");
+
+            modelBuilder.Entity<UserRole>(entity =>
+            {
+                entity.HasKey(ur => new { ur.UserId, ur.RoleId });
+                entity.HasOne(ur => ur.User)
+                    .WithMany(u => u.UserRoles)
+                    .HasForeignKey(ur => ur.UserId)
+                    .OnDelete(DeleteBehavior.Cascade);
+                entity.HasOne(ur => ur.Role)
+                    .WithMany(r => r.UserRoles)
+                    .HasForeignKey(ur => ur.RoleId)
+                    .OnDelete(DeleteBehavior.Cascade);
+            });
+
+            modelBuilder.Entity<SyncState>()
+                .Property(s => s.Source).HasConversion<string>();
+
+            modelBuilder.Entity<ErpBomMirror>(entity =>
+            {
+                entity.Property(b => b.ComplId).ValueGeneratedNever();  // PK приходит из ERP
+                entity.HasIndex(b => b.Article);
+                entity.HasIndex(b => b.ArticleIn);
+            });
+
+            modelBuilder.Entity<ErpLabourMirror>(entity =>
+            {
+                entity.Property(l => l.LabourId).ValueGeneratedNever(); // PK приходит из ERP
+                entity.HasIndex(l => l.Article);
+                entity.HasIndex(l => l.PartNumber);
+            });
+
+            // --- Этап 2.6: очередь ручного разбора автосопоставления ---
+            modelBuilder.Entity<ArticleMatchQueue>(entity =>
+            {
+                entity.Property(q => q.Reason).HasConversion<string>();
+                entity.Property(q => q.Status).HasConversion<string>();
+                entity.Property(q => q.Candidates).HasColumnType("jsonb");
+                entity.HasIndex(q => q.Status);
+                entity.HasIndex(q => q.ComponentId);
+                entity.HasOne(q => q.Component)
+                    .WithMany()
+                    .HasForeignKey(q => q.ComponentId)
+                    .OnDelete(DeleteBehavior.Cascade);
+            });
 
         }
 

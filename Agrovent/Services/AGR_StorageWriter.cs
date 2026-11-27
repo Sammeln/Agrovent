@@ -1,6 +1,7 @@
 // File: Services/AGR_StorageWriter.cs
 using System.IO;
 using Agrovent.DAL.Services;
+using Agrovent.Infrastructure.Extensions;
 using Agrovent.Infrastructure.Helpers;
 using AgroventInfrastructure;
 using AgroventInfrastructure.Enums;
@@ -95,10 +96,20 @@ namespace Agrovent.Services
                 }
 
                 var doc = item.Component.SwDocument;
+                var partNumber = cv.Component?.PartNumber ?? item.Component.PartNumber;
+
+                // Новая версия (взят на редактирование / первое сохранение): «Обозначение» только в Custom файла,
+                // из всех конфигураций удаляется. Сохранится вместе с маркером.
+                if (item.Action == AGR_VersionAction_e.NewVersion)
+                {
+                    try { doc.AGR_WritePartNumberToFile(partNumber); }
+                    catch (Exception ex) { _log($"«Обозначение» не перенесено в Custom: {item.Component.Name} ({ex.Message})"); }
+                }
+
                 var marker = new AGR_Marker
                 {
                     ComponentId = cv.ComponentId,
-                    PartNumber = cv.Component?.PartNumber ?? item.Component.PartNumber,
+                    PartNumber = partNumber,
                     Version = cv.Version,
                     StorageGuid = cv.Component!.StorageGuid,
                     GeometryFingerprint = item.GeometryFingerprint ?? AGR_GeometryFingerprint.Compute(doc, out _),
