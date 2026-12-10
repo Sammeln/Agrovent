@@ -28,6 +28,7 @@ var host = Host.CreateDefaultBuilder(args)
         services.Configure<JobWorkerOptions>(context.Configuration.GetSection(JobWorkerOptions.SectionName));
         services.Configure<SyncWorkerOptions>(context.Configuration.GetSection(SyncWorkerOptions.SectionName));
         services.Configure<PlacementOptions>(context.Configuration.GetSection(PlacementOptions.SectionName));
+        services.Configure<SolidWorksOptions>(context.Configuration.GetSection(SolidWorksOptions.SectionName));
 
         // Пути хранилища для резолва файлов версий: AGR_StoragePaths читает статический AGR_Options
         // (секция "Storage"; ProductionRoot BatchHelper берёт из своей секции "Placements", а не отсюда).
@@ -55,11 +56,18 @@ var host = Host.CreateDefaultBuilder(args)
         services.AddScoped<PlacementService>();
         services.AddScoped<IJobHandler, UpdatePlacementJobHandler>();
 
-        // SW-зависимые типы: заглушки до этапа 2.3 (SolidWorks на ВМ нет).
+        // Сверка размещений с диском (этап 2.7).
+        services.AddScoped<IJobHandler, VerifyPlacementsJobHandler>();
+
+        // Постоянный SolidWorks на одном STA-потоке: общий для GEO и будущих STEP/PDF/GLB.
+        services.AddSingleton<SolidWorksSessionService>();
+        services.AddSingleton<IHostedService>(provider => provider.GetRequiredService<SolidWorksSessionService>());
+        services.AddScoped<IJobHandler, WriteGeoJobHandler>();
+
+        // Остальные SW-зависимые типы пока остаются заглушками.
         services.AddScoped<IJobHandler>(_ => new SwNotAvailableJobHandler(AGR_JobType_e.ConvertDrawing));
         services.AddScoped<IJobHandler>(_ => new SwNotAvailableJobHandler(AGR_JobType_e.ConvertModel));
         services.AddScoped<IJobHandler>(_ => new SwNotAvailableJobHandler(AGR_JobType_e.ConvertGlb));
-        services.AddScoped<IJobHandler>(_ => new SwNotAvailableJobHandler(AGR_JobType_e.WriteGeo));
 
         services.AddHostedService<JobWorker>();
         services.AddHostedService<SyncWorker>();

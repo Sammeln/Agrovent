@@ -1,0 +1,14 @@
+@inherits LayoutComponentBase
+
+<header class="top-bar">
+    <span class="brand">AGR Dispatcher</span>
+    <nav>
+        <NavLink href="components" Match="NavLinkMatch.All">Компоненты</NavLink>
+        <NavLink href="matchqueue" Match="NavLinkMatch.All">Артикулы</NavLink>
+        <NavLink href="jobs" Match="NavLinkMatch.All">Задания</NavLink>
+    </nav>
+</header>
+
+<main class="content">
+    @Body
+</main>

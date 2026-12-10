@@ -1,0 +1,241 @@
+@page "/matchqueue"
+@inject MatchQueueService Queue
+@inject JobService JobService
+
+<h1>Разбор артикулов</h1>
+
+<div class="toolbar">
+    <button class="btn" @onclick="ReloadAsync" disabled="@_loading">Обновить</button>
+    <button class="btn" @onclick="RunMatchArticlesAsync" disabled="@_busy"
+            title="Поставить задание MatchArticles — повторное автосопоставление всех компонентов без артикула">
+        ⟳ Запустить автосопоставление
+    </button>
+    @if (_rows != null)
+    {
+        <span class="pager-note">В очереди: @_rows.Count</span>
+    }
+</div>
+
+@if (!string.IsNullOrEmpty(_message))
+{
+    <div class="notice">@_message</div>
+}
+
+@if (_rows == null)
+{
+    <p>Загрузка…</p>
+}
+else if (_rows.Count == 0)
+{
+    <p>Очередь пуста — все компоненты сопоставлены или сознательно пропущены.</p>
+}
+else
+{
+    <table class="grid">
+        <thead>
+            <tr>
+                <th>Обозначение</th>
+                <th>Имя</th>
+                <th>Причина</th>
+                <th>Кандидаты из ERP</th>
+                <th>Артикул вручную</th>
+                <th>В очереди с</th>
+                <th></th>
+            </tr>
+        </thead>
+        <tbody>
+            @foreach (var row in _rows)
+            {
+                <tr>
+                    <td class="mono">@row.PartNumber</td>
+                    <td>@row.Name</td>
+                    <td>
+                        @if (row.Reason == AGR_MatchQueueReason_e.NotFound)
+                        {
+                            <span class="st st-err" title="В зеркале ERP нет артикула с таким обозначением">не найден</span>
+                        }
+                        else
+                        {
+                            <span class="st st-warn" title="Несколько кандидатов, цепочка BOM не выделила однозначного">неоднозначно</span>
+                        }
+                    </td>
+                    <td>
+                        @if (row.Candidates.Count > 0)
+                        {
+                            <select class="candidate-select"
+                                    value="@GetSelectedCandidate(row.Id)"
+                                    @onchange="e => OnCandidateChanged(row.Id, e)">
+                                @foreach (var c in row.Candidates)
+                                {
+                                    <option value="@c.Article">@c.Article — @c.Name</option>
+                                }
+                            </select>
+                        }
+                        else
+                        {
+                            <span class="st st-none">нет</span>
+                        }
+                    </td>
+                    <td>
+                        <input class="article-input" placeholder="артикул"
+                               value="@GetManualArticle(row.Id)"
+                               @onchange="e => OnManualArticleChanged(row.Id, e)" />
+                    </td>
+                    <td>@UiFormat.DateTime(row.CreatedAt)</td>
+                    <td class="actions-cell">
+                        <button class="btn btn-small" disabled="@(!CanAssign(row) || _busy)"
+                                title="Назначить артикул всем версиям компонента без артикула"
+                                @onclick="() => AssignAsync(row)">
+                            Назначить
+                        </button>
+                        <button class="btn btn-small btn-secondary" disabled="@_busy"
+                                title="Сознательно оставить без артикула"
+                                @onclick="() => IgnoreAsync(row)">
+                            Игнорировать
+                        </button>
+                    </td>
+                </tr>
+            }
+        </tbody>
+    </table>
+}
+
+@code {
+    private List<MatchQueueRow>? _rows;
+    private bool _loading;
+    private bool _busy;
+    private string? _message;
+
+    // UI-состояние строк: выбранный кандидат и вручную введённый артикул (приоритет у ручного ввода).
+    private readonly Dictionary<long, int> _selectedCandidate = new();
+    private readonly Dictionary<long, string> _manualArticle = new();
+
+    protected override async Task OnInitializedAsync() => await ReloadAsync();
+
+    private async Task ReloadAsync()
+    {
+        _loading = true;
+        try
+        {
+            _rows = await Queue.GetPendingAsync();
+            // Кандидат по умолчанию — первый в списке; сбрасываем состояние ушедших из очереди строк.
+            var alive = _rows.Select(r => r.Id).ToHashSet();
+            foreach (var key in _selectedCandidate.Keys.Where(k => !alive.Contains(k)).ToList()) _selectedCandidate.Remove(key);
+            foreach (var key in _manualArticle.Keys.Where(k => !alive.Contains(k)).ToList()) _manualArticle.Remove(key);
+            foreach (var row in _rows)
+                if (!_selectedCandidate.ContainsKey(row.Id) && row.Candidates.Count > 0)
+                    _selectedCandidate[row.Id] = row.Candidates[0].Article;
+        }
+        finally
+        {
+            _loading = false;
+        }
+    }
+
+    private bool CanAssign(MatchQueueRow row)
+        => TryGetManualArticle(row.Id, out _) || _selectedCandidate.ContainsKey(row.Id);
+
+    private async Task AssignAsync(MatchQueueRow row)
+    {
+        int article;
+        if (TryGetManualArticle(row.Id, out var manual))
+        {
+            article = manual;
+        }
+        else if (_selectedCandidate.TryGetValue(row.Id, out var selected))
+        {
+            article = selected;
+        }
+        else
+        {
+            return;
+        }
+
+        _busy = true;
+        _message = null;
+        try
+        {
+            var versions = await Queue.ResolveAsync(row.Id, article);
+            var articleName = await Queue.GetArticleNameAsync(article);
+            _message = $"{row.PartNumber}: назначен артикул {article}" +
+                       (string.IsNullOrEmpty(articleName) ? "" : $" ({articleName})") +
+                       $", обновлено версий: {versions}.";
+            _manualArticle.Remove(row.Id);
+            _selectedCandidate.Remove(row.Id);
+            await ReloadAsync();
+        }
+        catch (Exception ex)
+        {
+            _message = $"{row.PartNumber}: {ex.Message}";
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+
+    private async Task IgnoreAsync(MatchQueueRow row)
+    {
+        _busy = true;
+        _message = null;
+        try
+        {
+            await Queue.IgnoreAsync(row.Id);
+            _message = $"{row.PartNumber}: оставлено без артикула (игнорируется).";
+            await ReloadAsync();
+        }
+        catch (Exception ex)
+        {
+            _message = $"{row.PartNumber}: {ex.Message}";
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+
+    private async Task RunMatchArticlesAsync()
+    {
+        _busy = true;
+        _message = null;
+        try
+        {
+            var jobId = await JobService.EnqueueSyncAsync(AGR_JobType_e.MatchArticles);
+            _message = $"Задание #{jobId} (MatchArticles) поставлено в очередь — после выполнения обновите страницу.";
+        }
+        catch (Exception ex)
+        {
+            _message = $"Не удалось поставить задание: {ex.Message}";
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+
+    private int GetSelectedCandidate(long id) => _selectedCandidate.TryGetValue(id, out var v) ? v : 0;
+
+    private void OnCandidateChanged(long id, ChangeEventArgs e)
+    {
+        if (int.TryParse(e.Value?.ToString(), out var article))
+            _selectedCandidate[id] = article;
+    }
+
+    private string GetManualArticle(long id) => _manualArticle.TryGetValue(id, out var v) ? v : string.Empty;
+
+    private void OnManualArticleChanged(long id, ChangeEventArgs e)
+    {
+        var text = e.Value?.ToString()?.Trim() ?? string.Empty;
+        if (text.Length == 0)
+            _manualArticle.Remove(id);
+        else
+            _manualArticle[id] = text;
+    }
+
+    private bool TryGetManualArticle(long id, out int article)
+    {
+        article = 0;
+        return _manualArticle.TryGetValue(id, out var text)
+               && int.TryParse(text, out article);
+    }
+}

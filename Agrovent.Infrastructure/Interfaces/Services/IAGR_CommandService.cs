@@ -1,4 +1,4 @@
-﻿// File: Infrastructure/Interfaces/IAGR_CommandService.cs
+// File: Infrastructure/Interfaces/IAGR_CommandService.cs
 using System.Threading.Tasks;
 using AgroventInfrastructure.Interfaces.Components.Base;
 using Xarial.XCad.SolidWorks.Documents;
@@ -18,5 +18,7 @@ namespace AgroventInfrastructure.Interfaces
         Task<bool> PackNGoAsync();
         Task<bool> EditActiveComponentAsync();
         Task<bool> CancelEditingAsync();
+        Task<bool> GenerateGeoAsync();
+        Task<bool> OpenGeoSettingsAsync();
     }
 }

@@ -1,4 +1,4 @@
-﻿<Project Sdk="Microsoft.NET.Sdk">
+<Project Sdk="Microsoft.NET.Sdk">
 
 	<PropertyGroup>
 		<TargetFramework>net6.0-windows</TargetFramework>
@@ -48,6 +48,7 @@
 
 	<ItemGroup>
 		<ProjectReference Include="..\Agrovent.DAL\Agrovent.DAL.csproj" />
+		<ProjectReference Include="..\Agrovent.Geo\Agrovent.Geo.csproj" />
 	</ItemGroup>
 
 	<ItemGroup>

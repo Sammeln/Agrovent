@@ -1,0 +1,357 @@
+@page "/components"
+@using Microsoft.Extensions.Options
+@inject ComponentStatusService StatusService
+@inject JobService JobService
+@inject MachineGeoIndexService MachineGeoIndex
+@inject IOptions<DispatcherOptions> Options
+
+<h1>Компоненты</h1>
+
+<div class="toolbar">
+    <input class="search" placeholder="Поиск по обозначению или имени…"
+           @bind="_search" @bind:event="oninput" @onkeydown="OnSearchKeyDown" />
+    <button class="btn" @onclick="ReloadAsync" disabled="@_loading">Найти</button>
+    <label class="check">
+        <input type="checkbox" checked="@_needsAttention" @onchange="OnNeedsAttentionChanged" />
+        Требуют внимания
+        @if (_result != null && _result.AttentionCount > 0)
+        {
+            <span class="badge-warn">@_result.AttentionCount</span>
+        }
+    </label>
+    <button class="btn" @onclick="ReloadAsync" disabled="@_loading">Обновить</button>
+    <button class="btn" @onclick="RefreshGeoIndexAsync" disabled="@(_loading || _geoRefreshing)"
+            title="Заново просканировать папку станка; размещения и хеши текущей версии берутся из БД">
+        Обновить GEO
+    </button>
+    @if (_result != null)
+    {
+        <span class="pager-note">@GeoIndexText</span>
+    }
+    <span class="pager-note">Отметьте компоненты и нажмите правую кнопку мыши на выделенной строке.</span>
+</div>
+
+@if (!string.IsNullOrEmpty(_message))
+{
+    <div class="notice">@_message</div>
+}
+
+@if (_result == null)
+{
+    <p>Загрузка…</p>
+}
+else if (_result.Rows.Count == 0)
+{
+    <p>Ничего не найдено.</p>
+}
+else
+{
+    <table class="grid">
+        <thead>
+            <tr>
+                <th></th>
+                <th>
+                    <input type="checkbox" title="Выбрать все видимые, для которых доступна хотя бы одна команда"
+                           checked="@AllVisibleSelected" @onchange="ToggleAllVisible" />
+                </th>
+                <th>Обозначение</th>
+                <th>Имя</th>
+                <th>Тип</th>
+                <th>Вер.</th>
+                <th>Артикул</th>
+                <th>Хран. 3D</th>
+                <th>Хран. чертёж</th>
+                <th>Произв. 3D</th>
+                <th>Произв. чертёж</th>
+                <th>Станок GEO</th>
+            </tr>
+        </thead>
+        <tbody>
+            @foreach (var row in _result.Rows)
+            {
+                <tr class="@(row.NeedsAttention ? "row-attention" : null)"
+                    @oncontextmenu="e => OpenContextMenu(row, e)" @oncontextmenu:preventDefault="true">
+                    <td>
+                        @if (row.PreviewPng != null)
+                        {
+                            <img class="preview" alt="Превью @row.PartNumber"
+                                 src="data:image/png;base64,@Convert.ToBase64String(row.PreviewPng)" />
+                        }
+                    </td>
+                    <td>
+                        @if (row.CanSelect)
+                        {
+                            <input type="checkbox" checked="@_selected.ContainsKey(row.ComponentId)"
+                                   @onchange="e => ToggleRow(row, e)" />
+                        }
+                    </td>
+                    <td class="mono">@row.PartNumber</td>
+                    <td>@row.Name</td>
+                    <td>@TypeName(row.ComponentType)</td>
+                    <td>@(row.LatestVersionNumber?.ToString() ?? "—")</td>
+                    <td>
+                        @if (row.HasArticle)
+                        {
+                            <span class="mono">@row.Article</span>
+                        }
+                        else if (row.InMatchQueue)
+                        {
+                            <span class="st st-warn" title="В очереди ручного разбора артикулов">в очереди</span>
+                        }
+                        else
+                        {
+                            <span class="st st-none">—</span>
+                        }
+                    </td>
+                    <td><StatusCell State="row.StorageModel" /></td>
+                    <td><StatusCell State="row.StorageDrawing" /></td>
+                    <td><StatusCell State="row.ProductionModel" /></td>
+                    <td><StatusCell State="row.ProductionDrawing" /></td>
+                    <td><StatusCell State="row.Machine" /></td>
+                </tr>
+            }
+        </tbody>
+    </table>
+
+    <div class="pager">
+        Показано @_result.Rows.Count из @_result.TotalCount
+        @if (_result.Rows.Count < _result.TotalCount)
+        {
+            <button class="btn" @onclick="ShowMoreAsync" disabled="@_loading">Показать ещё</button>
+            <button class="btn" @onclick="ShowAllAsync" disabled="@_loading"
+                    title="Загрузить полный список — может занять заметное время">
+                Загрузить всё
+            </button>
+        }
+    </div>
+}
+
+@if (_contextMenuVisible)
+{
+    <div class="context-backdrop" @onclick="CloseContextMenu"
+         @oncontextmenu="CloseContextMenu" @oncontextmenu:preventDefault="true"></div>
+    <div class="context-menu" style="@ContextMenuStyle" @onclick:stopPropagation="true"
+         @oncontextmenu:stopPropagation="true" @oncontextmenu:preventDefault="true">
+        <div class="context-selection">Выбрано компонентов: @_selected.Count</div>
+        <button disabled="@(_enqueueing || !SelectedRows.Any(r => r.CanUpdatePlacement))"
+                @onclick="EnqueueSelectedPlacementsAsync">Добавить в производство</button>
+        <button disabled="@(_enqueueing || !SelectedRows.Any(r => r.CanGenerateGeo))"
+                @onclick="EnqueueSelectedGeoAsync">Генерировать развертки GEO/DXF</button>
+    </div>
+}
+
+@code {
+    private string? _search;
+    private bool _needsAttention;
+    private int _take;
+    private bool _loading;
+    private bool _enqueueing;
+    private bool _geoRefreshing;
+    private string? _message;
+    private ComponentStatusResult? _result;
+    private bool _contextMenuVisible;
+    private double _menuX;
+    private double _menuY;
+
+    // Отмеченные строки: ComponentId -> Id последней версии (снимок на момент отметки).
+    private readonly Dictionary<int, int> _selected = new();
+
+    private List<ComponentStatusRow> SelectedRows => _result?.Rows
+        .Where(r => _selected.ContainsKey(r.ComponentId)).ToList()
+        ?? new List<ComponentStatusRow>();
+
+    private string ContextMenuStyle => FormattableString.Invariant($"left:{_menuX}px;top:{_menuY}px");
+
+    private bool AllVisibleSelected =>
+        _result != null
+        && _result.Rows.Any(r => r.CanSelect)
+        && _result.Rows.Where(r => r.CanSelect).All(r => _selected.ContainsKey(r.ComponentId));
+
+    private string GeoIndexText
+    {
+        get
+        {
+            if (_geoRefreshing || _result?.MachineGeoIndexRefreshing == true)
+                return "Индекс GEO: обновление…";
+            if (!string.IsNullOrWhiteSpace(_result?.MachineGeoIndexError))
+                return $"Индекс GEO: {_result.MachineGeoIndexError}";
+            if (_result?.MachineGeoIndexReady != true)
+                return "Индекс GEO: ожидает первого сканирования";
+            return $"Индекс GEO: {_result.MachineGeoIndexUpdatedAt:HH:mm:ss}";
+        }
+    }
+
+    protected override async Task OnInitializedAsync()
+    {
+        _take = Options.Value.ComponentsPageSize;
+        await ReloadAsync();
+    }
+
+    private async Task ReloadAsync()
+    {
+        _loading = true;
+        CloseContextMenu();
+        try
+        {
+            _result = await StatusService.GetRowsAsync(_search, _needsAttention, _take);
+            // После поиска/обновления не оставляем команды для невидимых или сменившихся версий.
+            var actual = _result.Rows.Where(r => r.LatestVersionId != null)
+                .ToDictionary(r => r.ComponentId, r => r.LatestVersionId!.Value);
+            foreach (var id in _selected.Keys.ToList())
+            {
+                if (!actual.TryGetValue(id, out var versionId) || _selected[id] != versionId)
+                    _selected.Remove(id);
+            }
+        }
+        finally
+        {
+            _loading = false;
+        }
+    }
+
+    private async Task RefreshGeoIndexAsync()
+    {
+        if (_geoRefreshing)
+            return;
+        _geoRefreshing = true;
+        _message = null;
+        try
+        {
+            await MachineGeoIndex.RefreshAsync();
+            await ReloadAsync();
+        }
+        catch (Exception ex)
+        {
+            _message = $"Не удалось обновить индекс GEO: {ex.Message}";
+        }
+        finally
+        {
+            _geoRefreshing = false;
+        }
+    }
+
+    private async Task OnNeedsAttentionChanged(ChangeEventArgs e)
+    {
+        _needsAttention = e.Value is bool b && b;
+        await ReloadAsync();
+    }
+
+    private async Task ShowMoreAsync()
+    {
+        _take += Options.Value.ComponentsPageSize;
+        await ReloadAsync();
+    }
+
+    private async Task ShowAllAsync()
+    {
+        _take = int.MaxValue;
+        await ReloadAsync();
+    }
+
+    private async Task OnSearchKeyDown(KeyboardEventArgs e)
+    {
+        if (e.Key == "Enter")
+            await ReloadAsync();
+    }
+
+    private void ToggleRow(ComponentStatusRow row, ChangeEventArgs e)
+    {
+        var on = e.Value is bool b && b;
+        if (on && row.LatestVersionId != null)
+            _selected[row.ComponentId] = row.LatestVersionId.Value;
+        else
+            _selected.Remove(row.ComponentId);
+        if (_selected.Count == 0)
+            CloseContextMenu();
+    }
+
+    private void ToggleAllVisible(ChangeEventArgs e)
+    {
+        var on = e.Value is bool b && b;
+        if (_result == null)
+            return;
+        foreach (var row in _result.Rows.Where(r => r.CanSelect))
+        {
+            if (on && row.LatestVersionId != null)
+                _selected[row.ComponentId] = row.LatestVersionId.Value;
+            else
+                _selected.Remove(row.ComponentId);
+        }
+        CloseContextMenu();
+    }
+
+    private void OpenContextMenu(ComponentStatusRow row, MouseEventArgs e)
+    {
+        if (!_selected.ContainsKey(row.ComponentId))
+        {
+            CloseContextMenu();
+            return;
+        }
+        _menuX = e.ClientX;
+        _menuY = e.ClientY;
+        _contextMenuVisible = true;
+    }
+
+    private void CloseContextMenu() => _contextMenuVisible = false;
+
+    private async Task EnqueueSelectedPlacementsAsync()
+    {
+        var rows = SelectedRows.Where(r => r.CanUpdatePlacement && r.LatestVersionId != null).ToList();
+        if (rows.Count == 0)
+            return;
+        _enqueueing = true;
+        CloseContextMenu();
+        _message = null;
+        try
+        {
+            var jobIds = await JobService.EnqueueUpdatePlacementBatchAsync(rows.Select(r => r.LatestVersionId!.Value).ToList());
+            _message = $"Поставлено заданий UpdatePlacement: {jobIds.Count}. " +
+                       "Существующие копии с совпадающим хешем перезаписываться не будут.";
+            foreach (var row in rows)
+                _selected.Remove(row.ComponentId);
+        }
+        catch (Exception ex)
+        {
+            _message = $"Не удалось поставить задания: {ex.Message}";
+        }
+        finally
+        {
+            _enqueueing = false;
+        }
+    }
+
+    private async Task EnqueueSelectedGeoAsync()
+    {
+        var rows = SelectedRows.Where(r => r.CanGenerateGeo && r.LatestVersionId != null).ToList();
+        if (rows.Count == 0)
+            return;
+        _enqueueing = true;
+        CloseContextMenu();
+        _message = null;
+        try
+        {
+            var jobIds = await JobService.EnqueueWriteGeoBatchAsync(rows.Select(r => r.LatestVersionId!.Value).ToList());
+            _message = $"Поставлено заданий WriteGeo: {jobIds.Count}. " +
+                       "BatchHelper создаст GEO и DXF без линий сгибов и зарегистрирует их хеши.";
+            foreach (var row in rows)
+                _selected.Remove(row.ComponentId);
+        }
+        catch (Exception ex)
+        {
+            _message = $"Не удалось поставить задания WriteGeo: {ex.Message}";
+        }
+        finally
+        {
+            _enqueueing = false;
+        }
+    }
+
+    private static string TypeName(AGR_ComponentType_e? type) => type switch
+    {
+        AGR_ComponentType_e.Assembly => "Сборка",
+        AGR_ComponentType_e.Part => "Деталь",
+        AGR_ComponentType_e.SheetMetallPart => "Листовая",
+        AGR_ComponentType_e.Purchased => "Покупная",
+        _ => "—"
+    };
+}

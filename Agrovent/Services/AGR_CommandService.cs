@@ -1,4 +1,4 @@
-﻿// File: Services/AGR_CommandService.cs
+// File: Services/AGR_CommandService.cs
 using System.IO;
 using System.Windows;
 using System.Windows.Threading;
@@ -40,6 +40,7 @@ namespace Agrovent.Services
         private readonly IAGR_ComponentViewModelFactory _ComponentViewModelFactory;
         private readonly ISwApplication _swApp;
         private readonly IAGR_EditLockService _editLocks;
+        private readonly IAGR_ReleaseService _releaseService;
 
         public AGR_CommandService(
             ILogger<AGR_CommandService> logger,
@@ -48,9 +49,11 @@ namespace Agrovent.Services
             IAGR_ViewModelCacheService viewModelCache,
             IAGR_ComponentViewModelFactory viewModelFactory,
             ISwApplication swApp, // Принимаем IServiceProvider
-            IAGR_EditLockService editLocks)
+            IAGR_EditLockService editLocks,
+            IAGR_ReleaseService releaseService)
         {
             _editLocks = editLocks ?? throw new ArgumentNullException(nameof(editLocks));
+            _releaseService = releaseService ?? throw new ArgumentNullException(nameof(releaseService));
             _logger = logger ?? throw new ArgumentNullException(nameof(logger));
             _componentVersionService = componentVersionService ?? throw new ArgumentNullException(nameof(componentVersionService));
             _serviceProvider = serviceProvider ?? throw new ArgumentNullException(nameof(serviceProvider));
@@ -498,8 +501,24 @@ namespace Agrovent.Services
 
                 IAGR_BaseComponent component = _viewModelCache.GetOrCreate(swDoc, d => _ComponentViewModelFactory.CreateComponent(d));
 
-                    await _componentVersionService.CopyFilesToProdAsync(component);
-                    return true;
+                var copied = await _componentVersionService.CopyFilesToProdAsync(component);
+
+                // Этап 2.5: фиксация выпуска (ExportToProduction, корневая версия)
+                // + задание UpdatePlacement для BatchHelper (ArtifactPlacements догонит служба).
+                if (copied)
+                {
+                    var rootVersionId = component.ComponentVersion?.Id;
+                    if (rootVersionId == null)
+                    {
+                        _logger.LogWarning(
+                            $"Выпуск не зафиксирован: у компонента {component.PartNumber} нет сохранённой версии в БД.");
+                    }
+                    else
+                    {
+                        await _releaseService.RecordProductionAsync(rootVersionId.Value);
+                    }
+                }
+                return copied;
 
             }
             catch (Exception ex)
@@ -1293,6 +1312,13 @@ namespace Agrovent.Services
             */
             // Для обычных деталей, возможно, только масса обновляется в этом методе.
         }
+
+        /// <summary>Автономная выгрузка без БД и очереди Jobs; для сборки обходятся все уникальные детали.</summary>
+        public Task<bool> GenerateGeoAsync()
+            => _serviceProvider.GetRequiredService<AGR_GeoExportService>().GenerateAsync();
+
+        public Task<bool> OpenGeoSettingsAsync()
+            => Task.FromResult(_serviceProvider.GetRequiredService<AGR_GeoExportService>().OpenSettings());
 
     }
 }

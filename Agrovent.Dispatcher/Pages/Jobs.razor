@@ -1,0 +1,225 @@
+@page "/jobs"
+@using AgroventInfrastructure.Entities.Erp
+@using AgroventInfrastructure.Entities.Jobs
+@using Microsoft.Extensions.Options
+@implements IDisposable
+@inject JobService JobService
+@inject IOptions<DispatcherOptions> Options
+
+<h1>Задания BatchHelper</h1>
+
+@if (_syncStates != null)
+{
+    <div class="sync-strip">
+        @foreach (var s in _syncStates)
+        {
+            <div class="sync-card @(IsStale(s) ? "sync-stale" : null)">
+                <div class="sync-name">@SyncName(s.Source)</div>
+                <div>@UiFormat.DateTime(s.SyncedAt)</div>
+                <div class="sync-meta">@s.RowsCount.ToString("N0") строк · @UiFormat.DurationMs(s.DurationMs)</div>
+                @if (IsStale(s))
+                {
+                    <div class="sync-meta st-err-text">зеркало устарело</div>
+                }
+                <div class="sync-actions">
+                    @if (s.Source == AGR_SyncSource_e.Classifier)
+                    {
+                        <button class="btn btn-small" disabled="@_enqueueing" @onclick="RunClassifierIncrementAsync">Инкремент</button>
+                        <button class="btn btn-small" disabled="@_enqueueing" @onclick="RunClassifierFullAsync">Полная</button>
+                    }
+                    else if (s.Source == AGR_SyncSource_e.Remainders)
+                    {
+                        <button class="btn btn-small" disabled="@_enqueueing" @onclick="RunRemaindersAsync">Обновить</button>
+                    }
+                    else if (s.Source == AGR_SyncSource_e.Bom)
+                    {
+                        <button class="btn btn-small" disabled="@_enqueueing" @onclick="RunBomFullAsync">Полная сверка</button>
+                    }
+                    else if (s.Source == AGR_SyncSource_e.Labour)
+                    {
+                        <button class="btn btn-small" disabled="@_enqueueing" @onclick="RunLabourFullAsync">Полная сверка</button>
+                    }
+                </div>
+            </div>
+        }
+    </div>
+}
+
+@if (!string.IsNullOrEmpty(_message))
+{
+    <div class="notice">@_message</div>
+}
+
+<div class="toolbar">
+    <button class="btn" @onclick="ReloadAsync" disabled="@_loading">Обновить</button>
+    <button class="btn" @onclick="RunVerifyPlacementsAsync" disabled="@_enqueueing"
+            title="Поставить задание VerifyPlacements: сверка всех записей ArtifactPlacements с диском (пропал → нет файла, хеш не сошёлся → устарел, совпал → OK)">
+        Проверить размещения
+    </button>
+    <label class="check">
+        <input type="checkbox" checked="@_autoRefresh" @onchange="OnAutoRefreshChanged" />
+        Автообновление (@Options.Value.JobsAutoRefreshSeconds с)
+    </label>
+</div>
+
+@if (_jobs == null)
+{
+    <p>Загрузка…</p>
+}
+else if (_jobs.Count == 0)
+{
+    <p>Заданий пока нет.</p>
+}
+else
+{
+    <table class="grid">
+        <thead>
+            <tr>
+                <th>Id</th>
+                <th>Тип</th>
+                <th>Статус</th>
+                <th>Приор.</th>
+                <th>Попытки</th>
+                <th>Версия</th>
+                <th>Создано</th>
+                <th>Начато</th>
+                <th>Завершено</th>
+                <th>Ошибка</th>
+            </tr>
+        </thead>
+        <tbody>
+            @foreach (var job in _jobs)
+            {
+                <tr>
+                    <td class="mono">@job.Id</td>
+                    <td>@job.Type</td>
+                    <td><span class="st @JobStatusClass(job.Status)">@JobStatusName(job.Status)</span></td>
+                    <td>@job.Priority</td>
+                    <td>@job.Attempts/@job.MaxAttempts</td>
+                    <td>@(job.ComponentVersionId?.ToString() ?? "—")</td>
+                    <td>@UiFormat.DateTime(job.CreatedAt)</td>
+                    <td>@UiFormat.DateTime(job.StartedAt)</td>
+                    <td>@UiFormat.DateTime(job.FinishedAt)</td>
+                    <td class="error-cell" title="@job.Error">@job.Error</td>
+                </tr>
+            }
+        </tbody>
+    </table>
+}
+
+@code {
+    private List<Job>? _jobs;
+    private List<SyncState>? _syncStates;
+    private bool _loading;
+    private bool _enqueueing;
+    private string? _message;
+    private bool _autoRefresh = true;
+    private Timer? _timer;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await ReloadAsync();
+        ApplyAutoRefresh();
+    }
+
+    private async Task ReloadAsync()
+    {
+        _loading = true;
+        try
+        {
+            _jobs = await JobService.GetRecentJobsAsync();
+            _syncStates = await JobService.GetSyncStatesAsync();
+        }
+        finally
+        {
+            _loading = false;
+        }
+    }
+
+    private void OnAutoRefreshChanged(ChangeEventArgs e)
+    {
+        _autoRefresh = e.Value is bool b && b;
+        ApplyAutoRefresh();
+    }
+
+    // Payload-ы ручных синхронизаций — как в ранбуке BatchHelper.
+    private const string FullPayload = "{\"full\": true}";
+
+    private Task RunClassifierIncrementAsync() => RunSyncAsync(AGR_JobType_e.SyncClassifier, null, "инкремент");
+    private Task RunClassifierFullAsync() => RunSyncAsync(AGR_JobType_e.SyncClassifier, FullPayload, "полная сверка");
+    private Task RunRemaindersAsync() => RunSyncAsync(AGR_JobType_e.SyncRemainders, null, "обновление");
+    private Task RunBomFullAsync() => RunSyncAsync(AGR_JobType_e.SyncBom, FullPayload, "полная сверка");
+    private Task RunLabourFullAsync() => RunSyncAsync(AGR_JobType_e.SyncLabour, null, "полная сверка");
+
+    private Task RunVerifyPlacementsAsync() => RunSyncAsync(AGR_JobType_e.VerifyPlacements, null, "сверка размещений с диском");
+
+    private async Task RunSyncAsync(AGR_JobType_e type, string? payload, string label)
+    {
+        _enqueueing = true;
+        _message = null;
+        try
+        {
+            var jobId = await JobService.EnqueueSyncAsync(type, payload);
+            _message = $"Задание #{jobId} ({type}, {label}) поставлено в очередь — BatchHelper подхватит в течение ~5 с.";
+            await ReloadAsync();
+        }
+        catch (Exception ex)
+        {
+            _message = $"Не удалось поставить задание: {ex.Message}";
+        }
+        finally
+        {
+            _enqueueing = false;
+        }
+    }
+
+    private void ApplyAutoRefresh()
+    {
+        _timer?.Dispose();
+        _timer = null;
+        var seconds = Options.Value.JobsAutoRefreshSeconds;
+        if (_autoRefresh && seconds > 0)
+        {
+            _timer = new Timer(async _ =>
+            {
+                await ReloadAsync();
+                await InvokeAsync(StateHasChanged);
+            }, null, TimeSpan.FromSeconds(seconds), TimeSpan.FromSeconds(seconds));
+        }
+    }
+
+    private bool IsStale(SyncState s)
+    {
+        var syncedAt = s.SyncedAt.Kind == DateTimeKind.Utc ? s.SyncedAt.ToLocalTime() : s.SyncedAt;
+        return syncedAt < System.DateTime.Now.AddHours(-Options.Value.SyncStaleHours);
+    }
+
+    private static string SyncName(AGR_SyncSource_e source) => source switch
+    {
+        AGR_SyncSource_e.Classifier => "Классификатор",
+        AGR_SyncSource_e.Remainders => "Остатки",
+        AGR_SyncSource_e.Bom => "Состав",
+        AGR_SyncSource_e.Labour => "Трудоёмкости",
+        _ => source.ToString()
+    };
+
+    private static string JobStatusName(AGR_JobStatus_e status) => status switch
+    {
+        AGR_JobStatus_e.Pending => "В очереди",
+        AGR_JobStatus_e.Running => "Выполняется",
+        AGR_JobStatus_e.Done => "Готово",
+        AGR_JobStatus_e.Failed => "Ошибка",
+        _ => status.ToString()
+    };
+
+    private static string JobStatusClass(AGR_JobStatus_e status) => status switch
+    {
+        AGR_JobStatus_e.Pending => "st-warn",
+        AGR_JobStatus_e.Running => "st-info",
+        AGR_JobStatus_e.Done => "st-ok",
+        AGR_JobStatus_e.Failed => "st-err",
+        _ => "st-none"
+    };
+
+    public void Dispose() => _timer?.Dispose();
+}

@@ -1,0 +1,36 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+
+  <PropertyGroup>
+    <!-- net6.0-windows: DAL и Infrastructure собраны под net6.0-windows, совместимость обязательна -->
+    <TargetFramework>net6.0-windows</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <RootNamespace>Agrovent.Dispatcher</RootNamespace>
+    <AssemblyName>Agrovent.Dispatcher</AssemblyName>
+  </PropertyGroup>
+
+  <!--
+    ВНИМАНИЕ: на машине разработчика нет доступа к nuget.org — только локальный кэш.
+    Blazor Server входит в shared framework Microsoft.AspNetCore.App (6.0.36 установлен),
+    отдельных пакетов не требуется. EF Core пиним явно 7.0.20, как в DAL/BatchHelper:
+    иначе Npgsql.EFCore 7.0.18 тянет Relational 7.0.18, а DAL собран против 7.0.20
+    -> FileNotFoundException в рантайме.
+  -->
+  <ItemGroup>
+    <PackageReference Include="Microsoft.EntityFrameworkCore" Version="7.0.20" />
+    <PackageReference Include="Microsoft.EntityFrameworkCore.Relational" Version="7.0.20" />
+    <!-- Конвертация превью BMP (из SW) -> PNG для вкладки «Компоненты». Хост Windows, пакет есть в локальном кэше -->
+    <PackageReference Include="System.Drawing.Common" Version="7.0.0" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Agrovent.DAL\Agrovent.DAL.csproj" />
+    <ProjectReference Include="..\Agrovent.Infrastructure\AgroventInfrastructure.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- Локальные секреты (строка подключения): файл не коммитится (.gitignore) -->
+    <None Include="appsettings.Local.json" CopyToOutputDirectory="PreserveNewest" Condition="Exists('appsettings.Local.json')" />
+  </ItemGroup>
+
+</Project>

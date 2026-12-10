@@ -31,19 +31,23 @@ namespace Agrovent.BatchHelper.Services
             _connection?.Dispose();
         }
 
-        /// <summary>Текущий максимальный артикул в классификаторе — дешёвая проверка «есть ли новые».</summary>
+        /// <summary>Служебная запись AVA не участвует ни в курсоре, ни в выгрузке классификатора.</summary>
+        public const int IgnoredServiceArticle = 858220;
+
+        /// <summary>Максимальный рабочий артикул без служебной записи 858220.</summary>
         public async Task<int> GetClassifierMaxIdAsync(CancellationToken ct)
         {
             await EnsureConnectionAsync(ct);
             await using var command = _connection!.CreateCommand();
-            command.CommandText = "SELECT MAX(IGDSCLSSID) FROM dbo.V_GDSCLSS";
+            command.CommandText = "SELECT MAX(IGDSCLSSID) FROM dbo.V_GDSCLSS WHERE IGDSCLSSID <> :ignoredArticle";
+            command.Parameters.Add(new OracleParameter("ignoredArticle", IgnoredServiceArticle));
             var result = await command.ExecuteScalarAsync(ct);
             return result == null || result is DBNull ? 0 : Convert.ToInt32(result);
         }
 
         /// <summary>
-        /// Классификатор V_GDSCLSS потоком. newerThan == null — полная выгрузка,
-        /// иначе только артикулы с IGDSCLSSID &gt; newerThan (инкремент).
+        /// Классификатор V_GDSCLSS потоком без служебного артикула 858220.
+        /// newerThan == null — полная выгрузка, иначе только артикулы с IGDSCLSSID &gt; newerThan.
         /// </summary>
         public async IAsyncEnumerable<AvaArticleModel> ReadClassifierAsync(
             int? newerThan, [EnumeratorCancellation] CancellationToken ct)
@@ -53,8 +57,9 @@ namespace Agrovent.BatchHelper.Services
             command.CommandText =
                 "SELECT IGDSCLSSID, VCGDSCLSS, VCGDSTYPE, VCSHIPPERCODE, VCBRANDNAME, VCSUPPLIERNAME_MAN, " +
                 "VCGDSCLSSUNIT, VCGDSCLSSUNIT_COMPL, CAST(ITYPEVALUEID_ARCH AS VARCHAR2(100)) " +
-                "FROM dbo.V_GDSCLSS" +
-                (newerThan.HasValue ? " WHERE IGDSCLSSID > :newerThan" : "");
+                "FROM dbo.V_GDSCLSS WHERE IGDSCLSSID <> :ignoredArticle" +
+                (newerThan.HasValue ? " AND IGDSCLSSID > :newerThan" : "");
+            command.Parameters.Add(new OracleParameter("ignoredArticle", IgnoredServiceArticle));
             if (newerThan.HasValue)
                 command.Parameters.Add(new OracleParameter("newerThan", newerThan.Value));
 

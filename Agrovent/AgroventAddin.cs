@@ -37,47 +37,47 @@ using Xarial.XCad.UI.Commands.Structures;
 
 namespace Agrovent
 {
-    [Title("Агровент-М")]
+    [Title("РђРіСЂРѕРІРµРЅС‚-Рњ")]
     public enum AGR_Commands_e
     {
-        [Title("Информация / сохранить")]
+        [Title("РРЅС„РѕСЂРјР°С†РёСЏ / СЃРѕС…СЂР°РЅРёС‚СЊ")]
         [Icon(typeof(Resources), nameof(Resources.Information_96))]
         [CommandItemInfo(true, true, WorkspaceTypes_e.Assembly | WorkspaceTypes_e.Part, true, RibbonTabTextDisplay_e.TextBelow)]
         SaveComponent,
 
-        [Title("Экспорт в Iges")]
+        [Title("Р­РєСЃРїРѕСЂС‚ РІ Iges")]
         [Icon(typeof(Resources), nameof(Resources.Iges_96))]
         ExportToIges,
 
-        [Title("Обновить свойства")]
+        [Title("РћР±РЅРѕРІРёС‚СЊ СЃРІРѕР№СЃС‚РІР°")]
         [Icon(typeof(Resources), nameof(Resources.Update_96))]
         UpdateProperties,
 
-        [Title("Сборка листовых")]
+        [Title("РЎР±РѕСЂРєР° Р»РёСЃС‚РѕРІС‹С…")]
         [Icon(typeof(Resources), nameof(Resources.SheetAssembly_24))]
         GetSheetMetallPartsAssmbly,
 
-        //[Title("Реестр КД")]
+        //[Title("Р РµРµСЃС‚СЂ РљР”")]
         //ComponentRegistry,
 
-        [Title("Проводник проектов")]
+        [Title("РџСЂРѕРІРѕРґРЅРёРє РїСЂРѕРµРєС‚РѕРІ")]
         ProjectsExplorer,
 
         //1993
-        [Title("Переместить компонент")]
+        [Title("РџРµСЂРµРјРµСЃС‚РёС‚СЊ РєРѕРјРїРѕРЅРµРЅС‚")]
         [Icon(typeof(Resources), nameof(Resources.Move_96))]
         [CommandItemInfo(true, true, WorkspaceTypes_e.Assembly)]
         MoveComponentWithTriade,
 
-        [Title("Сохранить файлы в хранилище")]
+        [Title("РЎРѕС…СЂР°РЅРёС‚СЊ С„Р°Р№Р»С‹ РІ С…СЂР°РЅРёР»РёС‰Рµ")]
         [Icon(typeof(Resources), nameof(Resources.CopyStorage_96))]
         CopyFilesToStorage,
 
-        [Title("Сохранить файлы в производство")]
+        [Title("РЎРѕС…СЂР°РЅРёС‚СЊ С„Р°Р№Р»С‹ РІ РїСЂРѕРёР·РІРѕРґСЃС‚РІРѕ")]
         [Icon(typeof(Resources), nameof(Resources.CopyProd_96))]
         CopyFilesToProd,
 
-        [Title("Обновить чертежи")]
+        [Title("РћР±РЅРѕРІРёС‚СЊ С‡РµСЂС‚РµР¶Рё")]
         [Icon(typeof(Resources), nameof(Resources.UpdateDraw_24))]
         [CommandItemInfo(true, true, WorkspaceTypes_e.Assembly | WorkspaceTypes_e.Part, true, RibbonTabTextDisplay_e.TextBelow)]
         UpdateDrawings,
@@ -87,13 +87,20 @@ namespace Agrovent
         [CommandItemInfo(true, true, WorkspaceTypes_e.Assembly | WorkspaceTypes_e.Part, true, RibbonTabTextDisplay_e.TextBelow)]
         PackNGo,
 
-        [Title("Взять на редактирование")]
+        [Title("Р’Р·СЏС‚СЊ РЅР° СЂРµРґР°РєС‚РёСЂРѕРІР°РЅРёРµ")]
         [CommandItemInfo(true, true, WorkspaceTypes_e.Assembly | WorkspaceTypes_e.Part, true, RibbonTabTextDisplay_e.TextBelow)]
         EditComponent,
 
-        [Title("Отменить редактирование")]
+        [Title("РћС‚РјРµРЅРёС‚СЊ СЂРµРґР°РєС‚РёСЂРѕРІР°РЅРёРµ")]
         [CommandItemInfo(true, true, WorkspaceTypes_e.Assembly | WorkspaceTypes_e.Part, true, RibbonTabTextDisplay_e.TextBelow)]
         CancelEditing,
+
+        [Title("Р“РµРЅРµСЂР°С†РёСЏ GEO/DXF")]
+        [CommandItemInfo(true, true, WorkspaceTypes_e.Assembly | WorkspaceTypes_e.Part, true, RibbonTabTextDisplay_e.TextBelow)]
+        GenerateGeo,
+
+        [Title("РќР°СЃС‚СЂРѕР№РєРё GEO/DXF")]
+        GeoSettings,
     }
 
     [ComVisible(true)]
@@ -105,8 +112,8 @@ namespace Agrovent
             try
             {
                 if (Application.Documents.Active is not ISwDocument3D doc) return null;
-                // Get возвращает default-кортеж, если документа нет в кэше, поэтому .Value.ViewModel тут даёт null,
-                // а не исключение. Исключение возможно из doc.Path, пока документ закрывается: ловим его.
+                // Get РІРѕР·РІСЂР°С‰Р°РµС‚ default-РєРѕСЂС‚РµР¶, РµСЃР»Рё РґРѕРєСѓРјРµРЅС‚Р° РЅРµС‚ РІ РєСЌС€Рµ, РїРѕСЌС‚РѕРјСѓ .Value.ViewModel С‚СѓС‚ РґР°С‘С‚ null,
+                // Р° РЅРµ РёСЃРєР»СЋС‡РµРЅРёРµ. РСЃРєР»СЋС‡РµРЅРёРµ РІРѕР·РјРѕР¶РЅРѕ РёР· doc.Path, РїРѕРєР° РґРѕРєСѓРјРµРЅС‚ Р·Р°РєСЂС‹РІР°РµС‚СЃСЏ: Р»РѕРІРёРј РµРіРѕ.
                 return _viewModelCache.Get(doc)?.ViewModel;
             }
             catch { return null; }
@@ -134,10 +141,10 @@ namespace Agrovent
             {
                 Microsoft.Xaml.Behaviors.Behavior behavior;
 
-                // Инициализация контейнера сервисов
+                // РРЅРёС†РёР°Р»РёР·Р°С†РёСЏ РєРѕРЅС‚РµР№РЅРµСЂР° СЃРµСЂРІРёСЃРѕРІ
                 InitDI();
 
-                // Получение сервисов из контейнера
+                // РџРѕР»СѓС‡РµРЅРёРµ СЃРµСЂРІРёСЃРѕРІ РёР· РєРѕРЅС‚РµР№РЅРµСЂР°
                 _logger = AGR_ServiceContainer.GetService<ILogger<AgroventAddin>>();
                 _versionService = AGR_ServiceContainer.GetService<IAGR_ComponentVersionService>();
                 _dbContext = AGR_ServiceContainer.GetService<DataContext>();
@@ -145,27 +152,27 @@ namespace Agrovent
                 _viewModelFactory = AGR_ServiceContainer.GetService<IAGR_ComponentViewModelFactory>();
                 _unitOfWork = AGR_ServiceContainer.GetService<IUnitOfWork>();
 
-                // Проверка и создание БД
+                // РџСЂРѕРІРµСЂРєР° Рё СЃРѕР·РґР°РЅРёРµ Р‘Р”
                 //EnsureDatabaseCreated();
 
-                // Решение проблемы с Behaviour
+                // Р РµС€РµРЅРёРµ РїСЂРѕР±Р»РµРјС‹ СЃ Behaviour
                 Encoding.RegisterProvider(CodePagesEncodingProvider.Instance);
 
-                // Инициализация группы команд в SolidWorks
+                // РРЅРёС†РёР°Р»РёР·Р°С†РёСЏ РіСЂСѓРїРїС‹ РєРѕРјР°РЅРґ РІ SolidWorks
                 var commandGroup = CommandManager.AddCommandGroup<AGR_Commands_e>();
                 commandGroup.CommandClick += OnCommandClickExecute;
                 commandGroup.CommandStateResolve += OnCommandStateResolve;
 
-                //Инициализация сервиса команд
+                //РРЅРёС†РёР°Р»РёР·Р°С†РёСЏ СЃРµСЂРІРёСЃР° РєРѕРјР°РЅРґ
                 _commandService = AGR_ServiceContainer.GetService<IAGR_CommandService>();
 
-                // Инициализация модели представления TaskPane
+                // РРЅРёС†РёР°Р»РёР·Р°С†РёСЏ РјРѕРґРµР»Рё РїСЂРµРґСЃС‚Р°РІР»РµРЅРёСЏ TaskPane
                 InitTaskPane();
 
                 InitComponentRegistryTaskPane();
 
 
-                //Подписки на события
+                //РџРѕРґРїРёСЃРєРё РЅР° СЃРѕР±С‹С‚РёСЏ
                 var swApp = Application.Sw as SldWorks;
                 swApp.ReferenceNotFoundNotify += AgroventAddin_ReferenceNotFoundNotify;
                 swApp.CommandCloseNotify += SwApp_CommandCloseNotify;
@@ -173,11 +180,11 @@ namespace Agrovent
                 Application.Documents.RegisterHandler(
                 () => new AGR_DocumentHandler(this, _viewModelCache, _viewModelFactory, _unitOfWork));
 
-                _logger.LogInformation("AddIn успешно загружен.");
+                _logger.LogInformation("AddIn СѓСЃРїРµС€РЅРѕ Р·Р°РіСЂСѓР¶РµРЅ.");
             }
             catch (Exception ex)
             {
-                Application.ShowMessageBox($"Ошибка при загрузке AddIn: {ex.Message}",
+                Application.ShowMessageBox($"РћС€РёР±РєР° РїСЂРё Р·Р°РіСЂСѓР·РєРµ AddIn: {ex.Message}",
                     Xarial.XCad.Base.Enums.MessageBoxIcon_e.Error);
                 throw;
             }
@@ -187,11 +194,11 @@ namespace Agrovent
             try
             {
                 _dbContext?.Dispose();
-                _logger?.LogInformation("AddIn успешно отключен.");
+                _logger?.LogInformation("AddIn СѓСЃРїРµС€РЅРѕ РѕС‚РєР»СЋС‡РµРЅ.");
             }
             catch (Exception ex)
             {
-                _logger?.LogError(ex, "Ошибка при отключении AddIn");
+                _logger?.LogError(ex, "РћС€РёР±РєР° РїСЂРё РѕС‚РєР»СЋС‡РµРЅРёРё AddIn");
             }
         }
 
@@ -199,15 +206,15 @@ namespace Agrovent
         {
             try
             {
-                _logger.LogInformation("Проверка базы данных...");
+                _logger.LogInformation("РџСЂРѕРІРµСЂРєР° Р±Р°Р·С‹ РґР°РЅРЅС‹С…...");
                 //_dbContext.Database.EnsureDeleted();
                 _dbContext.Database.EnsureCreated();
-                _logger.LogInformation("База данных готова к работе.");
+                _logger.LogInformation("Р‘Р°Р·Р° РґР°РЅРЅС‹С… РіРѕС‚РѕРІР° Рє СЂР°Р±РѕС‚Рµ.");
             }
             catch (Exception ex)
             {
-                _logger.LogError(ex, "Ошибка при инициализации базы данных");
-                Application.ShowMessageBox($"Ошибка подключения к базе данных: {ex.Message}",
+                _logger.LogError(ex, "РћС€РёР±РєР° РїСЂРё РёРЅРёС†РёР°Р»РёР·Р°С†РёРё Р±Р°Р·С‹ РґР°РЅРЅС‹С…");
+                Application.ShowMessageBox($"РћС€РёР±РєР° РїРѕРґРєР»СЋС‡РµРЅРёСЏ Рє Р±Р°Р·Рµ РґР°РЅРЅС‹С…: {ex.Message}",
                     Xarial.XCad.Base.Enums.MessageBoxIcon_e.Warning);
             }
         }
@@ -221,11 +228,11 @@ namespace Agrovent
                 TaskPaneControl.IsActive = true;
                 TaskPaneControl.Control.Focus();
 
-                _logger.LogInformation("TaskPane инициализирован");
+                _logger.LogInformation("TaskPane РёРЅРёС†РёР°Р»РёР·РёСЂРѕРІР°РЅ");
             }
             catch (Exception ex)
             {
-                _logger.LogError(ex, "Ошибка при инициализации TaskPane");
+                _logger.LogError(ex, "РћС€РёР±РєР° РїСЂРё РёРЅРёС†РёР°Р»РёР·Р°С†РёРё TaskPane");
             }
         }
         private void InitComponentRegistryTaskPane()
@@ -240,21 +247,21 @@ namespace Agrovent
                 taskPaneView.IsActive = true;
                 taskPaneView.Control.Focus();
 
-                _logger.LogInformation("Component Registry TaskPane инициализирован");
+                _logger.LogInformation("Component Registry TaskPane РёРЅРёС†РёР°Р»РёР·РёСЂРѕРІР°РЅ");
             }
             catch (Exception ex)
             {
-                _logger.LogError(ex, "Ошибка при инициализации Component Registry TaskPane");
+                _logger.LogError(ex, "РћС€РёР±РєР° РїСЂРё РёРЅРёС†РёР°Р»РёР·Р°С†РёРё Component Registry TaskPane");
             }
         }
         private void InitDI()
         {
             AGR_ServiceContainer.Initialize(services =>
             {
-                // Регистрация самого AddIn
+                // Р РµРіРёСЃС‚СЂР°С†РёСЏ СЃР°РјРѕРіРѕ AddIn
                 services.AddSingleton<AgroventAddin>(this);
 
-                // Дополнительные сервисы, специфичные для SolidWorks
+                // Р”РѕРїРѕР»РЅРёС‚РµР»СЊРЅС‹Рµ СЃРµСЂРІРёСЃС‹, СЃРїРµС†РёС„РёС‡РЅС‹Рµ РґР»СЏ SolidWorks
                 services.AddSingleton(Application);
             });
         }
@@ -320,6 +327,12 @@ namespace Agrovent
 
                     case AGR_Commands_e.CancelEditing:
                     await _commandService.CancelEditingAsync(); break;
+
+                    case AGR_Commands_e.GenerateGeo:
+                    await _commandService.GenerateGeoAsync(); break;
+
+                    case AGR_Commands_e.GeoSettings:
+                    await _commandService.OpenGeoSettingsAsync(); break;
                     //case AGR_Commands_e.Test:
                     //Application.Documents.Active.Features.CreateCustomFeature<BoxMacroFeatureDefinition, BoxMacroFeatureData, BoxPropertyPage>();
                     //var doc = Application.Documents.Active;
@@ -354,14 +367,14 @@ namespace Agrovent
             }
             catch (Exception ex)
             {
-                _logger.LogError(ex, "Ошибка при выполнении команды");
-                Application.ShowMessageBox($"Ошибка: {ex.Message}",
+                _logger.LogError(ex, "РћС€РёР±РєР° РїСЂРё РІС‹РїРѕР»РЅРµРЅРёРё РєРѕРјР°РЅРґС‹");
+                Application.ShowMessageBox($"РћС€РёР±РєР°: {ex.Message}",
                     Xarial.XCad.Base.Enums.MessageBoxIcon_e.Error);
             }
         }
-        private void OnCommandStateResolve(AGR_Commands_e cmd, CommandState state)   // CHECK: сигнатура
+        private void OnCommandStateResolve(AGR_Commands_e cmd, CommandState state)   // CHECK: СЃРёРіРЅР°С‚СѓСЂР°
         {
-            // Вызывается SolidWorks часто и синхронно: только чтение из кэша VM, никаких обращений к БД.
+            // Р’С‹Р·С‹РІР°РµС‚СЃСЏ SolidWorks С‡Р°СЃС‚Рѕ Рё СЃРёРЅС…СЂРѕРЅРЅРѕ: С‚РѕР»СЊРєРѕ С‡С‚РµРЅРёРµ РёР· РєСЌС€Р° VM, РЅРёРєР°РєРёС… РѕР±СЂР°С‰РµРЅРёР№ Рє Р‘Р”.
             var vm = GetActiveViewModelSafe();
 
             switch (cmd)
@@ -370,7 +383,7 @@ namespace Agrovent
                 state.Enabled = vm != null
                     && vm.IsInDatabase == AGR_ComponentDatabaseState_e.SavedInDataBase
                     && vm.EditState != AGR_EditState_e.EditingByOther
-                    // для детали после взятия повторно не нужна; для сборки остаётся доступной (можно добавить компоненты)
+                    // РґР»СЏ РґРµС‚Р°Р»Рё РїРѕСЃР»Рµ РІР·СЏС‚РёСЏ РїРѕРІС‚РѕСЂРЅРѕ РЅРµ РЅСѓР¶РЅР°; РґР»СЏ СЃР±РѕСЂРєРё РѕСЃС‚Р°С‘С‚СЃСЏ РґРѕСЃС‚СѓРїРЅРѕР№ (РјРѕР¶РЅРѕ РґРѕР±Р°РІРёС‚СЊ РєРѕРјРїРѕРЅРµРЅС‚С‹)
                     && !(vm.ComponentType != AGR_ComponentType_e.Assembly && vm.EditState == AGR_EditState_e.EditingByMe);
                 break;
 
@@ -385,19 +398,19 @@ namespace Agrovent
         }
         private int SwApp_CommandCloseNotify(int Command, int reason)
         {
-            //если запустили нашу команду сохранить как с очисткой идентификаторов
+            //РµСЃР»Рё Р·Р°РїСѓСЃС‚РёР»Рё РЅР°С€Сѓ РєРѕРјР°РЅРґСѓ СЃРѕС…СЂР°РЅРёС‚СЊ РєР°Рє СЃ РѕС‡РёСЃС‚РєРѕР№ РёРґРµРЅС‚РёС„РёРєР°С‚РѕСЂРѕРІ
             if (Command == 620 && NeedClearId)
             {
                 var doc = Application.Documents.Active;
                 if (doc.Path != LastDocPath)
                 {
-                    //удаляем из кэша старый документ
+                    //СѓРґР°Р»СЏРµРј РёР· РєСЌС€Р° СЃС‚Р°СЂС‹Р№ РґРѕРєСѓРјРµРЅС‚
                     _viewModelCache.Remove(LastComponent.SwDocument);
 
-                    //Получаем модель бокового меню
+                    //РџРѕР»СѓС‡Р°РµРј РјРѕРґРµР»СЊ Р±РѕРєРѕРІРѕРіРѕ РјРµРЅСЋ
                     var taskPaneVM = AGR_ServiceContainer.GetService<AGR_TaskPaneViewModel>();
 
-                    //обновляем TaskPane, передаем новый активный документ на отображение.
+                    //РѕР±РЅРѕРІР»СЏРµРј TaskPane, РїРµСЂРµРґР°РµРј РЅРѕРІС‹Р№ Р°РєС‚РёРІРЅС‹Р№ РґРѕРєСѓРјРµРЅС‚ РЅР° РѕС‚РѕР±СЂР°Р¶РµРЅРёРµ.
                     var newdocVM = _viewModelCache.GetOrCreate(
                         doc as ISwDocument3D,
                         d => _viewModelFactory.CreateComponent(d));
@@ -411,15 +424,15 @@ namespace Agrovent
                     newdocVM.StorageGuid = null;
                     newdocVM.Version = 0;
 
-                    // Маркер скопирован из исходного файла и указывает на исходный компонент: без обнуления
-                    // копия сохранится как его версия. Сохранение записывает и очищенные «Обозначение» и «Артикул».
-                    // CHECK: Save() внутри CommandCloseNotify сразу после «Сохранить как»
+                    // РњР°СЂРєРµСЂ СЃРєРѕРїРёСЂРѕРІР°РЅ РёР· РёСЃС…РѕРґРЅРѕРіРѕ С„Р°Р№Р»Р° Рё СѓРєР°Р·С‹РІР°РµС‚ РЅР° РёСЃС…РѕРґРЅС‹Р№ РєРѕРјРїРѕРЅРµРЅС‚: Р±РµР· РѕР±РЅСѓР»РµРЅРёСЏ
+                    // РєРѕРїРёСЏ СЃРѕС…СЂР°РЅРёС‚СЃСЏ РєР°Рє РµРіРѕ РІРµСЂСЃРёСЏ. РЎРѕС…СЂР°РЅРµРЅРёРµ Р·Р°РїРёСЃС‹РІР°РµС‚ Рё РѕС‡РёС‰РµРЅРЅС‹Рµ В«РћР±РѕР·РЅР°С‡РµРЅРёРµВ» Рё В«РђСЂС‚РёРєСѓР»В».
+                    // CHECK: Save() РІРЅСѓС‚СЂРё CommandCloseNotify СЃСЂР°Р·Сѓ РїРѕСЃР»Рµ В«РЎРѕС…СЂР°РЅРёС‚СЊ РєР°РєВ»
                     var markers = AGR_ServiceContainer.GetService<IAGR_MarkerService>();
                     if (!markers.SaveWithMarker(doc, null, out var markerError))
                     {
-                        _logger.LogError($"Сохранить как: маркер не обнулён ({doc.Path}): {markerError}");
+                        _logger.LogError($"РЎРѕС…СЂР°РЅРёС‚СЊ РєР°Рє: РјР°СЂРєРµСЂ РЅРµ РѕР±РЅСѓР»С‘РЅ ({doc.Path}): {markerError}");
                         Application.ShowMessageBox(
-                            $"Не удалось очистить идентификатор файла:\n{markerError}\n\nНе сохраняйте эту деталь в базу, обратитесь к администратору.",
+                            $"РќРµ СѓРґР°Р»РѕСЃСЊ РѕС‡РёСЃС‚РёС‚СЊ РёРґРµРЅС‚РёС„РёРєР°С‚РѕСЂ С„Р°Р№Р»Р°:\n{markerError}\n\nРќРµ СЃРѕС…СЂР°РЅСЏР№С‚Рµ СЌС‚Сѓ РґРµС‚Р°Р»СЊ РІ Р±Р°Р·Сѓ, РѕР±СЂР°С‚РёС‚РµСЃСЊ Рє Р°РґРјРёРЅРёСЃС‚СЂР°С‚РѕСЂСѓ.",
                             Xarial.XCad.Base.Enums.MessageBoxIcon_e.Warning);
                     }
 
@@ -445,13 +458,13 @@ namespace Agrovent
             {
                 if (Application.Documents.Active is ISwDocument3D swDoc)
                 {
-                    _logger.LogInformation($"Сохранение компонента: {swDoc.Title}");
+                    _logger.LogInformation($"РЎРѕС…СЂР°РЅРµРЅРёРµ РєРѕРјРїРѕРЅРµРЅС‚Р°: {swDoc.Title}");
 
                     IAGR_BaseComponent component = swDoc switch
                     {
                         ISwPart part => new AGR_PartComponentVM(part),
                         ISwAssembly assembly => new AGR_AssemblyComponentVM(assembly),
-                        _ => throw new InvalidOperationException("Неподдерживаемый тип документа")
+                        _ => throw new InvalidOperationException("РќРµРїРѕРґРґРµСЂР¶РёРІР°РµРјС‹Р№ С‚РёРї РґРѕРєСѓРјРµРЅС‚Р°")
                     };
 
                     var componentName = component.Name;
@@ -459,25 +472,25 @@ namespace Agrovent
 
                     if (saved)
                     {
-                        Application.ShowMessageBox($"Компонент {componentName} успешно сохранен в базу данных",
+                        Application.ShowMessageBox($"РљРѕРјРїРѕРЅРµРЅС‚ {componentName} СѓСЃРїРµС€РЅРѕ СЃРѕС…СЂР°РЅРµРЅ РІ Р±Р°Р·Сѓ РґР°РЅРЅС‹С…",
                             Xarial.XCad.Base.Enums.MessageBoxIcon_e.Info);
                     }
                     else
                     {
-                        Application.ShowMessageBox($"Компонент {componentName} не изменился или уже существует в базе данных",
+                        Application.ShowMessageBox($"РљРѕРјРїРѕРЅРµРЅС‚ {componentName} РЅРµ РёР·РјРµРЅРёР»СЃСЏ РёР»Рё СѓР¶Рµ СЃСѓС‰РµСЃС‚РІСѓРµС‚ РІ Р±Р°Р·Рµ РґР°РЅРЅС‹С…",
                             Xarial.XCad.Base.Enums.MessageBoxIcon_e.Info);
                     }
                 }
                 else
                 {
-                    Application.ShowMessageBox("Откройте 3D-документ для сохранения",
+                    Application.ShowMessageBox("РћС‚РєСЂРѕР№С‚Рµ 3D-РґРѕРєСѓРјРµРЅС‚ РґР»СЏ СЃРѕС…СЂР°РЅРµРЅРёСЏ",
                         Xarial.XCad.Base.Enums.MessageBoxIcon_e.Warning);
                 }
             }
             catch (Exception ex)
             {
-                _logger.LogError(ex, "Ошибка при сохранении компонента");
-                Application.ShowMessageBox($"Ошибка сохранения: {ex.Message}",
+                _logger.LogError(ex, "РћС€РёР±РєР° РїСЂРё СЃРѕС…СЂР°РЅРµРЅРёРё РєРѕРјРїРѕРЅРµРЅС‚Р°");
+                Application.ShowMessageBox($"РћС€РёР±РєР° СЃРѕС…СЂР°РЅРµРЅРёСЏ: {ex.Message}",
                     Xarial.XCad.Base.Enums.MessageBoxIcon_e.Error);
             }
         }
@@ -487,7 +500,7 @@ namespace Agrovent
             {
                 if (Application.Documents.Active is ISwAssembly swAssembly)
                 {
-                    _logger.LogInformation($"Сохранение сборки: {swAssembly.Title}");
+                    _logger.LogInformation($"РЎРѕС…СЂР°РЅРµРЅРёРµ СЃР±РѕСЂРєРё: {swAssembly.Title}");
 
                     var assembly = new AGR_AssemblyComponentVM(swAssembly);
                     var assemblyName = assembly.Name;
@@ -495,25 +508,25 @@ namespace Agrovent
 
                     if (saved)
                     {
-                        Application.ShowMessageBox($"Сборка {assemblyName} успешно сохранена в базу данных",
+                        Application.ShowMessageBox($"РЎР±РѕСЂРєР° {assemblyName} СѓСЃРїРµС€РЅРѕ СЃРѕС…СЂР°РЅРµРЅР° РІ Р±Р°Р·Сѓ РґР°РЅРЅС‹С…",
                             Xarial.XCad.Base.Enums.MessageBoxIcon_e.Info);
                     }
                     else
                     {
-                        Application.ShowMessageBox($"Сборка {assemblyName} не изменилась или уже существует в базе данных",
+                        Application.ShowMessageBox($"РЎР±РѕСЂРєР° {assemblyName} РЅРµ РёР·РјРµРЅРёР»Р°СЃСЊ РёР»Рё СѓР¶Рµ СЃСѓС‰РµСЃС‚РІСѓРµС‚ РІ Р±Р°Р·Рµ РґР°РЅРЅС‹С…",
                             Xarial.XCad.Base.Enums.MessageBoxIcon_e.Info);
                     }
                 }
                 else
                 {
-                    Application.ShowMessageBox("Откройте сборку для сохранения",
+                    Application.ShowMessageBox("РћС‚РєСЂРѕР№С‚Рµ СЃР±РѕСЂРєСѓ РґР»СЏ СЃРѕС…СЂР°РЅРµРЅРёСЏ",
                         Xarial.XCad.Base.Enums.MessageBoxIcon_e.Warning);
                 }
             }
             catch (Exception ex)
             {
-                _logger.LogError(ex, "Ошибка при сохранении сборки");
-                Application.ShowMessageBox($"Ошибка сохранения: {ex.Message}",
+                _logger.LogError(ex, "РћС€РёР±РєР° РїСЂРё СЃРѕС…СЂР°РЅРµРЅРёРё СЃР±РѕСЂРєРё");
+                Application.ShowMessageBox($"РћС€РёР±РєР° СЃРѕС…СЂР°РЅРµРЅРёСЏ: {ex.Message}",
                     Xarial.XCad.Base.Enums.MessageBoxIcon_e.Error);
             }
         }
@@ -527,7 +540,7 @@ namespace Agrovent
             if (string.IsNullOrEmpty(pn))
             {
                 Application.ShowMessageBox(
-                    "Обозначение не заполнено",
+                    "РћР±РѕР·РЅР°С‡РµРЅРёРµ РЅРµ Р·Р°РїРѕР»РЅРµРЅРѕ",
                     Xarial.XCad.Base.Enums.MessageBoxIcon_e.Error);
 
                 return;
@@ -538,7 +551,7 @@ namespace Agrovent
             Application.Documents.Active.SaveAs(igesDoc);
 
             Application.ShowMessageBox(
-                $"Файл сохранен\n{igesDoc}",
+                $"Р¤Р°Р№Р» СЃРѕС…СЂР°РЅРµРЅ\n{igesDoc}",
                 Xarial.XCad.Base.Enums.MessageBoxIcon_e.Info);
         }
 
@@ -559,20 +572,20 @@ namespace Agrovent
             MessageBox.Show(text, "Marker test");
         }
 
-        // Обработчик записи: срабатывает, когда SolidWorks разрешает писать в поток
+        // РћР±СЂР°Р±РѕС‚С‡РёРє Р·Р°РїРёСЃРё: СЃСЂР°Р±Р°С‚С‹РІР°РµС‚, РєРѕРіРґР° SolidWorks СЂР°Р·СЂРµС€Р°РµС‚ РїРёСЃР°С‚СЊ РІ РїРѕС‚РѕРє
         private void OnStreamWriteAvailable(IXDocument doc)
         {
             doc.StreamWriteAvailable -= OnStreamWriteAvailable;
             bool ok = XcadMarkerStorage.TryWrite(doc, NewTestMarker(), out string err);
-            TestLog.Write($"StreamWriteAvailable: {doc.Title}: {(ok ? "запись OK" : "ОШИБКА " + err)}");
+            TestLog.Write($"StreamWriteAvailable: {doc.Title}: {(ok ? "Р·Р°РїРёСЃСЊ OK" : "РћРЁРР‘РљРђ " + err)}");
         }
 
-        // Обработчик чтения: срабатывает при открытии документа
+        // РћР±СЂР°Р±РѕС‚С‡РёРє С‡С‚РµРЅРёСЏ: СЃСЂР°Р±Р°С‚С‹РІР°РµС‚ РїСЂРё РѕС‚РєСЂС‹С‚РёРё РґРѕРєСѓРјРµРЅС‚Р°
         private void OnStreamReadAvailable(IXDocument doc)
         {
             bool ok = XcadMarkerStorage.TryRead(doc, out XcadMarker m, out string err);
             TestLog.Write($"StreamReadAvailable: {doc.Title}: " +
-                (ok ? $"маркер {m.PartNumber} v{m.Version} hash={m.Hash}" : "НЕ ПРОЧИТАН: " + err));
+                (ok ? $"РјР°СЂРєРµСЂ {m.PartNumber} v{m.Version} hash={m.Hash}" : "РќР• РџР РћР§РРўРђРќ: " + err));
         }
 
         #region COMMANDS
@@ -584,15 +597,15 @@ namespace Agrovent
         private bool CanWriteMarkerCommandExecute(object p) => true;
         private void OnWriteMarkerCommandExecuted(object p)
         {
-            // Подписываемся на событие записи и сохраняем документ
+            // РџРѕРґРїРёСЃС‹РІР°РµРјСЃСЏ РЅР° СЃРѕР±С‹С‚РёРµ Р·Р°РїРёСЃРё Рё СЃРѕС…СЂР°РЅСЏРµРј РґРѕРєСѓРјРµРЅС‚
             IXDocument doc = _app.Documents.Active;
-            if (doc == null) { Report("Нет активного документа"); return; }
+            if (doc == null) { Report("РќРµС‚ Р°РєС‚РёРІРЅРѕРіРѕ РґРѕРєСѓРјРµРЅС‚Р°"); return; }
             XcadMarkerStorage.CorruptSignature = false;
             doc.StreamWriteAvailable += OnStreamWriteAvailable;
             try
             {
                 doc.Save();
-                Report("Save() выполнен. Результат записи см. в логе: " + TestLog.FilePath);
+                Report("Save() РІС‹РїРѕР»РЅРµРЅ. Р РµР·СѓР»СЊС‚Р°С‚ Р·Р°РїРёСЃРё СЃРј. РІ Р»РѕРіРµ: " + TestLog.FilePath);
             }
             catch (Exception ex) { Report("Save(): " + ex.Message); }
         }
@@ -605,15 +618,15 @@ namespace Agrovent
         private bool CanWriteBrokenMarkerCommandExecute(object p) => true;
         private void OnWriteBrokenMarkerCommandExecuted(object p)
         {
-            // Сценарий 8: пишем маркер с испорченной подписью
+            // РЎС†РµРЅР°СЂРёР№ 8: РїРёС€РµРј РјР°СЂРєРµСЂ СЃ РёСЃРїРѕСЂС‡РµРЅРЅРѕР№ РїРѕРґРїРёСЃСЊСЋ
             IXDocument doc = _app.Documents.Active;
-            if (doc == null) { Report("Нет активного документа"); return; }
+            if (doc == null) { Report("РќРµС‚ Р°РєС‚РёРІРЅРѕРіРѕ РґРѕРєСѓРјРµРЅС‚Р°"); return; }
             XcadMarkerStorage.CorruptSignature = true;
             doc.StreamWriteAvailable += OnStreamWriteAvailable;
             try
             {
                 doc.Save();
-                Report("Сохранено с испорченной подписью. Теперь запустите ReadMarkerCommand.");
+                Report("РЎРѕС…СЂР°РЅРµРЅРѕ СЃ РёСЃРїРѕСЂС‡РµРЅРЅРѕР№ РїРѕРґРїРёСЃСЊСЋ. РўРµРїРµСЂСЊ Р·Р°РїСѓСЃС‚РёС‚Рµ ReadMarkerCommand.");
             }
             catch (Exception ex) { Report("Save(): " + ex.Message); }
             finally { XcadMarkerStorage.CorruptSignature = false; }
@@ -628,10 +641,10 @@ namespace Agrovent
         private void OnReadMarkerCommandExecuted(object p)
         {
             IXDocument doc = _app.Documents.Active;
-            if (doc == null) { Report("Нет активного документа"); return; }
+            if (doc == null) { Report("РќРµС‚ Р°РєС‚РёРІРЅРѕРіРѕ РґРѕРєСѓРјРµРЅС‚Р°"); return; }
             bool ok = XcadMarkerStorage.TryRead(doc, out XcadMarker m, out string err);
-            Report(ok ? $"Маркер найден: {m.PartNumber}, v{m.Version}, hash={m.Hash}, id={m.ComponentId}"
-                      : "Маркер не прочитан: " + err);
+            Report(ok ? $"РњР°СЂРєРµСЂ РЅР°Р№РґРµРЅ: {m.PartNumber}, v{m.Version}, hash={m.Hash}, id={m.ComponentId}"
+                      : "РњР°СЂРєРµСЂ РЅРµ РїСЂРѕС‡РёС‚Р°РЅ: " + err);
         }
         #endregion
 
@@ -643,10 +656,10 @@ namespace Agrovent
         private bool CanTrackOpenedDocumentsCommandExecute(object p) => !_TrackingEnabled;
         private void OnTrackOpenedDocumentsCommandExecuted(object p)
         {
-            // Сценарии 1, 2: после включения открывайте файлы - результат чтения пишется в лог
+            // РЎС†РµРЅР°СЂРёРё 1, 2: РїРѕСЃР»Рµ РІРєР»СЋС‡РµРЅРёСЏ РѕС‚РєСЂС‹РІР°Р№С‚Рµ С„Р°Р№Р»С‹ - СЂРµР·СѓР»СЊС‚Р°С‚ С‡С‚РµРЅРёСЏ РїРёС€РµС‚СЃСЏ РІ Р»РѕРі
             _TrackingEnabled = true;
-            _app.Documents.DocumentOpened += doc => doc.StreamReadAvailable += OnStreamReadAvailable; // CHECK: имя события DocumentLoaded
-            Report("Отслеживание включено. Открывайте файлы, смотрите лог: " + TestLog.FilePath);
+            _app.Documents.DocumentOpened += doc => doc.StreamReadAvailable += OnStreamReadAvailable; // CHECK: РёРјСЏ СЃРѕР±С‹С‚РёСЏ DocumentLoaded
+            Report("РћС‚СЃР»РµР¶РёРІР°РЅРёРµ РІРєР»СЋС‡РµРЅРѕ. РћС‚РєСЂС‹РІР°Р№С‚Рµ С„Р°Р№Р»С‹, СЃРјРѕС‚СЂРёС‚Рµ Р»РѕРі: " + TestLog.FilePath);
         }
         #endregion
 
@@ -657,18 +670,18 @@ namespace Agrovent
         private bool CanSetFileLevelPartnumberCommandExecute(object p) => true;
         private void OnSetFileLevelPartnumberCommandExecuted(object p)
         {
-            // Пишем "Обозначение" на вкладку Custom уровня файла
+            // РџРёС€РµРј "РћР±РѕР·РЅР°С‡РµРЅРёРµ" РЅР° РІРєР»Р°РґРєСѓ Custom СѓСЂРѕРІРЅСЏ С„Р°Р№Р»Р°
             IXDocument doc = _app.Documents.Active;
-            if (doc == null) { Report("Нет активного документа"); return; }
+            if (doc == null) { Report("РќРµС‚ Р°РєС‚РёРІРЅРѕРіРѕ РґРѕРєСѓРјРµРЅС‚Р°"); return; }
             try
             {
                 IXProperty prp = doc.Properties.GetOrPreCreate(AGR_PropertyNames.Partnumber); // CHECK
                 prp.Value = "TEST-PN-0001";
                 if (!prp.IsCommitted) prp.Commit();
                 doc.Save();
-                Report("PartNumber записан на уровень файла. Теперь активируйте конфигурацию flat-pattern и проверьте вкладку свойств.");
+                Report("PartNumber Р·Р°РїРёСЃР°РЅ РЅР° СѓСЂРѕРІРµРЅСЊ С„Р°Р№Р»Р°. РўРµРїРµСЂСЊ Р°РєС‚РёРІРёСЂСѓР№С‚Рµ РєРѕРЅС„РёРіСѓСЂР°С†РёСЋ flat-pattern Рё РїСЂРѕРІРµСЂСЊС‚Рµ РІРєР»Р°РґРєСѓ СЃРІРѕР№СЃС‚РІ.");
             }
-            catch (Exception ex) { Report("Ошибка: " + ex.Message); }
+            catch (Exception ex) { Report("РћС€РёР±РєР°: " + ex.Message); }
         }
         #endregion
 
@@ -679,16 +692,16 @@ namespace Agrovent
         private bool CanShowPartnumberByConfigurationsCommandExecute(object p) => true;
         private void OnShowPartnumberByConfigurationsCommandExecuted(object p)
         {
-            // Показывает, где лежит PartNumber: на уровне файла и в каждой конфигурации
+            // РџРѕРєР°Р·С‹РІР°РµС‚, РіРґРµ Р»РµР¶РёС‚ PartNumber: РЅР° СѓСЂРѕРІРЅРµ С„Р°Р№Р»Р° Рё РІ РєР°Р¶РґРѕР№ РєРѕРЅС„РёРіСѓСЂР°С†РёРё
             IXDocument doc = _app.Documents.Active;
-            if (!(doc is IXDocument3D doc3D)) { Report("Нужна деталь или сборка"); return; }
+            if (!(doc is IXDocument3D doc3D)) { Report("РќСѓР¶РЅР° РґРµС‚Р°Р»СЊ РёР»Рё СЃР±РѕСЂРєР°"); return; }
             var sb = new StringBuilder();
             string name = AGR_PropertyNames.Partnumber;
-            sb.AppendLine("Файл: " + (doc.Properties.Exists(name) ? Convert.ToString(doc.Properties[name].Value) : "(нет)")); // CHECK: Exists
+            sb.AppendLine("Р¤Р°Р№Р»: " + (doc.Properties.Exists(name) ? Convert.ToString(doc.Properties[name].Value) : "(РЅРµС‚)")); // CHECK: Exists
             foreach (IXConfiguration conf in doc3D.Configurations)
             {
                 bool has = conf.Properties.Exists(name); // CHECK
-                sb.AppendLine($"Конфигурация '{conf.Name}': " + (has ? Convert.ToString(conf.Properties[name].Value) : "(нет)"));
+                sb.AppendLine($"РљРѕРЅС„РёРіСѓСЂР°С†РёСЏ '{conf.Name}': " + (has ? Convert.ToString(conf.Properties[name].Value) : "(РЅРµС‚)"));
             }
             Report(sb.ToString());
         }

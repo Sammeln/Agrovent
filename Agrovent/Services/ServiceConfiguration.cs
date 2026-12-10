@@ -1,4 +1,4 @@
-﻿using System.IO;
+using System.IO;
 using Agrovent.DAL;
 using Agrovent.DAL.Services;
 using Agrovent.DAL.Services.Repositories;
@@ -25,9 +25,13 @@ namespace Agrovent
         {
             // 1. Конфигурация
             var appStr = Path.GetDirectoryName(System.Reflection.Assembly.GetExecutingAssembly().Location);
+            var userSettingsPath = Path.Combine(
+                Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                "Agrovent", "appsettings.json");
             var configuration = new ConfigurationBuilder()
                 .SetBasePath(appStr)
                 .AddJsonFile("Resources/appsettings.json", optional: false, reloadOnChange: true)
+                .AddJsonFile(userSettingsPath, optional: true, reloadOnChange: false)
                 .Build();
 
             services.AddSingleton<IConfiguration>(configuration);
@@ -71,7 +75,10 @@ namespace Agrovent
             services.AddScoped<IComponentDataService, ComponentDataService>();
             services.AddSingleton<IAGR_ViewModelCacheService, AGR_ViewModelCacheService>();
             services.AddSingleton<IAGR_EditLockService, AGR_EditLockService>();
+            services.AddSingleton<IAGR_ReleaseService, AGR_ReleaseService>();
             services.AddSingleton<IAGR_MarkerService, AGR_MarkerService>();
+            services.AddSingleton<AGR_GeoSettingsService>();
+            services.AddSingleton<AGR_GeoExportService>();
             services.AddSingleton<IAGR_CommandService, AGR_CommandService>(provider =>
                new AGR_CommandService(
                    provider.GetRequiredService<ILogger<AGR_CommandService>>(),
@@ -80,7 +87,8 @@ namespace Agrovent
                    provider.GetRequiredService<IAGR_ViewModelCacheService>(),
                    provider.GetRequiredService<IAGR_ComponentViewModelFactory>(),
                    provider.GetRequiredService<ISwApplication>(),
-                   provider.GetRequiredService<IAGR_EditLockService>()
+                   provider.GetRequiredService<IAGR_EditLockService>(),
+                   provider.GetRequiredService<IAGR_ReleaseService>()
                ));
 
             // 7. ViewModels (если нужно)

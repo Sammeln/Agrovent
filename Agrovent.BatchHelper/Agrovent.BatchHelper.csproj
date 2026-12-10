@@ -28,6 +28,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\Agrovent.DAL\Agrovent.DAL.csproj" />
+    <ProjectReference Include="..\Agrovent.Geo\Agrovent.Geo.csproj" />
     <ProjectReference Include="..\Agrovent.Infrastructure\AgroventInfrastructure.csproj" />
   </ItemGroup>
 

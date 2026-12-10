@@ -13,6 +13,7 @@ namespace AgroventInfrastructure.Enums
         SyncLabour,        // зеркало трудоёмкостей (V_ClssArea)
         MatchArticles,     // автосопоставление Partnumber <-> Артикул
         Test,              // тестовое задание (приёмка каркаса 2.2): пишет Payload в лог, завершает Done
-        SyncRemainders     // зеркало остатков ERP (V_LINKFIXOST_NOT_GROUP -> AvaArticles.Count)
+        SyncRemainders,    // зеркало остатков ERP (V_LINKFIXOST_NOT_GROUP -> AvaArticles.Count)
+        VerifyPlacements   // сверка ArtifactPlacements с диском: пропал -> Missing, хеш не сошёлся -> Outdated, совпал -> Ok
     }
 }

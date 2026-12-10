@@ -1,0 +1,38 @@
+@namespace Agrovent.Dispatcher.Shared
+
+@* Ячейка статуса артефакта: текст + цветовой класс по StatusCell_e *@
+<span class="st @CssClass" title="@Title">@Text</span>
+
+@code {
+    [Parameter] public StatusCell_e State { get; set; }
+
+    private string Text => State switch
+    {
+        StatusCell_e.Ok => "OK",
+        StatusCell_e.Present => "есть GEO",
+        StatusCell_e.NotPlaced => "не размещён",
+        StatusCell_e.Outdated => "устарел",
+        StatusCell_e.Missing => "нет файла",
+        _ => "—"
+    };
+
+    private string CssClass => State switch
+    {
+        StatusCell_e.Ok => "st-ok",
+        StatusCell_e.Present => "st-info",
+        StatusCell_e.NotPlaced => "st-warn",
+        StatusCell_e.Outdated => "st-err",
+        StatusCell_e.Missing => "st-err",
+        _ => "st-none"
+    };
+
+    private string Title => State switch
+    {
+        StatusCell_e.Ok => "Сгенерированный GEO зарегистрирован; сверка копии выполняется по хешу",
+        StatusCell_e.Present => "GEO найден в папке станка, но ещё не связан с нашим экспортом и его хешем",
+        StatusCell_e.NotPlaced => "Файл есть в хранилище, но не размещён в целевой папке",
+        StatusCell_e.Outdated => "Копия устарела: размещение от прежней версии",
+        StatusCell_e.Missing => "Файл отсутствует в целевой папке",
+        _ => "Нет такого артефакта у последней версии"
+    };
+}

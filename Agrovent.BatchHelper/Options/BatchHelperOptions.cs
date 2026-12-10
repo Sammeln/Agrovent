@@ -7,6 +7,9 @@ namespace Agrovent.BatchHelper.Options
 
         /// <summary>Пауза между опросами, когда очередь пуста, секунд.</summary>
         public int PollIntervalSeconds { get; set; } = 5;
+
+        /// <summary>Пауза перед повтором после временной ошибки (сеть Oracle/файловое хранилище).</summary>
+        public int RetryDelaySeconds { get; set; } = 30;
     }
 
     /// <summary>
@@ -38,6 +41,24 @@ namespace Agrovent.BatchHelper.Options
 
         /// <summary>Час ночной полной сверки трудоёмкостей.</summary>
         public int LabourFullHour { get; set; } = 3;
+    }
+
+    /// <summary>Настройки постоянного управляемого экземпляра SolidWorks.</summary>
+    public class SolidWorksOptions
+    {
+        public const string SectionName = "SolidWorks";
+
+        /// <summary>
+        /// Полный путь к нужной версии SLDWORKS.exe. Если пусто — прежний запуск через COM ProgID,
+        /// который выбирает версию SolidWorks, зарегистрированную в Windows по умолчанию.
+        /// </summary>
+        public string ExecutablePath { get; set; } = string.Empty;
+
+        /// <summary>Максимальное ожидание готовности COM после запуска SLDWORKS.exe, секунд.</summary>
+        public int StartupTimeoutSeconds { get; set; } = 120;
+
+        /// <summary>На виртуальной машине оставляем окно видимым для наблюдения и диагностики.</summary>
+        public bool Visible { get; set; } = true;
     }
 
     /// <summary>

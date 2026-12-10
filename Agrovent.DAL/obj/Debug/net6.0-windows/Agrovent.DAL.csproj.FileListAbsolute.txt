@@ -1,18 +1,21 @@
-C:\Users\Usr\AppData\Local\Temp\agr_build\AgroventInfrastructure.comhost.dll
-C:\Users\Usr\AppData\Local\Temp\agr_build\Agrovent.DAL.deps.json
-C:\Users\Usr\AppData\Local\Temp\agr_build\Agrovent.DAL.runtimeconfig.json
-C:\Users\Usr\AppData\Local\Temp\agr_build\Agrovent.DAL.dll
-C:\Users\Usr\AppData\Local\Temp\agr_build\Agrovent.DAL.pdb
-C:\Users\Usr\source\repos\Agrovent\Agrovent.DAL\obj\Debug\net6.0-windows\Agrovent.DAL.csproj.AssemblyReference.cache
-C:\Users\Usr\source\repos\Agrovent\Agrovent.DAL\obj\Debug\net6.0-windows\Agrovent.DAL.GeneratedMSBuildEditorConfig.editorconfig
-C:\Users\Usr\source\repos\Agrovent\Agrovent.DAL\obj\Debug\net6.0-windows\Agrovent.DAL.AssemblyInfoInputs.cache
-C:\Users\Usr\source\repos\Agrovent\Agrovent.DAL\obj\Debug\net6.0-windows\Agrovent.DAL.AssemblyInfo.cs
-C:\Users\Usr\source\repos\Agrovent\Agrovent.DAL\obj\Debug\net6.0-windows\Agrovent.DAL.csproj.CoreCompileInputs.cache
-C:\Users\Usr\source\repos\Agrovent\Agrovent.DAL\obj\Debug\net6.0-windows\Agrovent.DAL.dll
-C:\Users\Usr\source\repos\Agrovent\Agrovent.DAL\obj\Debug\net6.0-windows\refint\Agrovent.DAL.dll
-C:\Users\Usr\source\repos\Agrovent\Agrovent.DAL\obj\Debug\net6.0-windows\Agrovent.DAL.pdb
-C:\Users\Usr\source\repos\Agrovent\Agrovent.DAL\obj\Debug\net6.0-windows\Agrovent.DAL.genruntimeconfig.cache
-C:\Users\Usr\source\repos\Agrovent\Agrovent.DAL\obj\Debug\net6.0-windows\ref\Agrovent.DAL.dll
+C:\Users\Usr\Kimi\Workspaces\План проекта PDM-MES\AgroventSolution\Agrovent.DAL\bin\Debug\net6.0-windows\AgroventInfrastructure.comhost.dll
+C:\Users\Usr\Kimi\Workspaces\План проекта PDM-MES\AgroventSolution\Agrovent.DAL\bin\Debug\net6.0-windows\Agrovent.DAL.deps.json
+C:\Users\Usr\Kimi\Workspaces\План проекта PDM-MES\AgroventSolution\Agrovent.DAL\bin\Debug\net6.0-windows\Agrovent.DAL.runtimeconfig.json
+C:\Users\Usr\Kimi\Workspaces\План проекта PDM-MES\AgroventSolution\Agrovent.DAL\bin\Debug\net6.0-windows\Agrovent.DAL.dll
+C:\Users\Usr\Kimi\Workspaces\План проекта PDM-MES\AgroventSolution\Agrovent.DAL\bin\Debug\net6.0-windows\Agrovent.DAL.pdb
+C:\Users\Usr\Kimi\Workspaces\План проекта PDM-MES\AgroventSolution\Agrovent.DAL\bin\Debug\net6.0-windows\AgroventInfrastructure.dll
+C:\Users\Usr\Kimi\Workspaces\План проекта PDM-MES\AgroventSolution\Agrovent.DAL\bin\Debug\net6.0-windows\AgroventInfrastructure.pdb
+C:\Users\Usr\Kimi\Workspaces\План проекта PDM-MES\AgroventSolution\Agrovent.DAL\obj\Debug\net6.0-windows\Agrovent.DAL.csproj.AssemblyReference.cache
+C:\Users\Usr\Kimi\Workspaces\План проекта PDM-MES\AgroventSolution\Agrovent.DAL\obj\Debug\net6.0-windows\Agrovent.DAL.GeneratedMSBuildEditorConfig.editorconfig
+C:\Users\Usr\Kimi\Workspaces\План проекта PDM-MES\AgroventSolution\Agrovent.DAL\obj\Debug\net6.0-windows\Agrovent.DAL.AssemblyInfoInputs.cache
+C:\Users\Usr\Kimi\Workspaces\План проекта PDM-MES\AgroventSolution\Agrovent.DAL\obj\Debug\net6.0-windows\Agrovent.DAL.AssemblyInfo.cs
+C:\Users\Usr\Kimi\Workspaces\План проекта PDM-MES\AgroventSolution\Agrovent.DAL\obj\Debug\net6.0-windows\Agrovent.DAL.csproj.CoreCompileInputs.cache
+C:\Users\Usr\Kimi\Workspaces\План проекта PDM-MES\AgroventSolution\Agrovent.DAL\obj\Debug\net6.0-windows\Agrovent.FE8ACFB1.Up2Date
+C:\Users\Usr\Kimi\Workspaces\План проекта PDM-MES\AgroventSolution\Agrovent.DAL\obj\Debug\net6.0-windows\Agrovent.DAL.dll
+C:\Users\Usr\Kimi\Workspaces\План проекта PDM-MES\AgroventSolution\Agrovent.DAL\obj\Debug\net6.0-windows\refint\Agrovent.DAL.dll
+C:\Users\Usr\Kimi\Workspaces\План проекта PDM-MES\AgroventSolution\Agrovent.DAL\obj\Debug\net6.0-windows\Agrovent.DAL.pdb
+C:\Users\Usr\Kimi\Workspaces\План проекта PDM-MES\AgroventSolution\Agrovent.DAL\obj\Debug\net6.0-windows\Agrovent.DAL.genruntimeconfig.cache
+C:\Users\Usr\Kimi\Workspaces\План проекта PDM-MES\AgroventSolution\Agrovent.DAL\obj\Debug\net6.0-windows\ref\Agrovent.DAL.dll
 C:\Users\Usr\source\repos\Agrovent\Agrovent.DAL\bin\Debug\net6.0-windows\AgroventInfrastructure.comhost.dll
 C:\Users\Usr\source\repos\Agrovent\Agrovent.DAL\bin\Debug\net6.0-windows\Agrovent.DAL.deps.json
 C:\Users\Usr\source\repos\Agrovent\Agrovent.DAL\bin\Debug\net6.0-windows\Agrovent.DAL.runtimeconfig.json
@@ -20,14 +23,15 @@ C:\Users\Usr\source\repos\Agrovent\Agrovent.DAL\bin\Debug\net6.0-windows\Agroven
 C:\Users\Usr\source\repos\Agrovent\Agrovent.DAL\bin\Debug\net6.0-windows\Agrovent.DAL.pdb
 C:\Users\Usr\source\repos\Agrovent\Agrovent.DAL\bin\Debug\net6.0-windows\AgroventInfrastructure.dll
 C:\Users\Usr\source\repos\Agrovent\Agrovent.DAL\bin\Debug\net6.0-windows\AgroventInfrastructure.pdb
-C:\Users\Usr\AppData\Local\Temp\claude\C--Users-Usr-source-repos-Agrovent\c73e6b67-246c-47f6-92b9-95b3baaf9d68\scratchpad\out-main\AgroventInfrastructure.comhost.dll
-C:\Users\Usr\AppData\Local\Temp\claude\C--Users-Usr-source-repos-Agrovent\c73e6b67-246c-47f6-92b9-95b3baaf9d68\scratchpad\out-main\Agrovent.DAL.deps.json
-C:\Users\Usr\AppData\Local\Temp\claude\C--Users-Usr-source-repos-Agrovent\c73e6b67-246c-47f6-92b9-95b3baaf9d68\scratchpad\out-main\Agrovent.DAL.runtimeconfig.json
-C:\Users\Usr\AppData\Local\Temp\claude\C--Users-Usr-source-repos-Agrovent\c73e6b67-246c-47f6-92b9-95b3baaf9d68\scratchpad\out-main\Agrovent.DAL.dll
-C:\Users\Usr\AppData\Local\Temp\claude\C--Users-Usr-source-repos-Agrovent\c73e6b67-246c-47f6-92b9-95b3baaf9d68\scratchpad\out-main\Agrovent.DAL.pdb
-C:\Users\Usr\AppData\Local\Temp\agrbuild\AgroventInfrastructure.comhost.dll
-C:\Users\Usr\AppData\Local\Temp\agrbuild\Agrovent.DAL.deps.json
-C:\Users\Usr\AppData\Local\Temp\agrbuild\Agrovent.DAL.runtimeconfig.json
-C:\Users\Usr\AppData\Local\Temp\agrbuild\Agrovent.DAL.dll
-C:\Users\Usr\AppData\Local\Temp\agrbuild\Agrovent.DAL.pdb
-C:\Users\Usr\source\repos\Agrovent\Agrovent.DAL\obj\Debug\net6.0-windows\Agrovent.DAL.csproj.CopyComplete
+C:\Users\Usr\source\repos\Agrovent\Agrovent.DAL\obj\Debug\net6.0-windows\Agrovent.DAL.csproj.AssemblyReference.cache
+C:\Users\Usr\source\repos\Agrovent\Agrovent.DAL\obj\Debug\net6.0-windows\Agrovent.DAL.GeneratedMSBuildEditorConfig.editorconfig
+C:\Users\Usr\source\repos\Agrovent\Agrovent.DAL\obj\Debug\net6.0-windows\Agrovent.DAL.AssemblyInfoInputs.cache
+C:\Users\Usr\source\repos\Agrovent\Agrovent.DAL\obj\Debug\net6.0-windows\Agrovent.DAL.AssemblyInfo.cs
+C:\Users\Usr\source\repos\Agrovent\Agrovent.DAL\obj\Debug\net6.0-windows\Agrovent.DAL.csproj.CoreCompileInputs.cache
+C:\Users\Usr\source\repos\Agrovent\Agrovent.DAL\obj\Debug\net6.0-windows\Agrovent.DAL.sourcelink.json
+C:\Users\Usr\source\repos\Agrovent\Agrovent.DAL\obj\Debug\net6.0-windows\Agrovent.FE8ACFB1.Up2Date
+C:\Users\Usr\source\repos\Agrovent\Agrovent.DAL\obj\Debug\net6.0-windows\Agrovent.DAL.dll
+C:\Users\Usr\source\repos\Agrovent\Agrovent.DAL\obj\Debug\net6.0-windows\refint\Agrovent.DAL.dll
+C:\Users\Usr\source\repos\Agrovent\Agrovent.DAL\obj\Debug\net6.0-windows\Agrovent.DAL.pdb
+C:\Users\Usr\source\repos\Agrovent\Agrovent.DAL\obj\Debug\net6.0-windows\Agrovent.DAL.genruntimeconfig.cache
+C:\Users\Usr\source\repos\Agrovent\Agrovent.DAL\obj\Debug\net6.0-windows\ref\Agrovent.DAL.dll

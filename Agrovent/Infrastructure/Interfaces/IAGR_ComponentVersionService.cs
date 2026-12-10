@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Text;
 using AgroventInfrastructure.Interfaces.Components.Base;
@@ -21,7 +21,9 @@ namespace Agrovent.Infrastructure.Interfaces
         Task<ComponentVersion?> GetLatestComponentVersionAsync(string partNumber);
         Task<List<AssemblyStructure>> GetAssemblyStructureAsync(string assemblyPartNumber, int version);
         Task CopyFilesToStorageAsync(IAGR_BaseComponent rootComponent);
-        Task CopyFilesToProdAsync(IAGR_BaseComponent rootComponent);
+        /// <summary>Копирование файлов в папку производства. true = CopyDocument выполнен без ошибок
+        /// (используется командой для фиксации ReleaseRecord, этап 2.5).</summary>
+        Task<bool> CopyFilesToProdAsync(IAGR_BaseComponent rootComponent);
         
     }
 }

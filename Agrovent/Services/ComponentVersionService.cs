@@ -1,4 +1,4 @@
-﻿using System.IO;
+using System.IO;
 using System.Text.Json;
 using Agrovent.DAL;
 using Agrovent.DAL.Services;
@@ -559,7 +559,8 @@ namespace Agrovent.Infrastructure.Services
             // --- КОНЕЦ НОВОЙ ЛОГИКИ ---
         }
         // Копирование файлов в производственное хранилище (Production) ---
-        public async Task CopyFilesToProdAsync(IAGR_BaseComponent rootComponent)
+        // Возвращает true только при успешном CopyDocument (для фиксации ReleaseRecord, этап 2.5).
+        public async Task<bool> CopyFilesToProdAsync(IAGR_BaseComponent rootComponent)
         {
             var rootPartNumber = rootComponent.PartNumber;
 
@@ -589,7 +590,7 @@ namespace Agrovent.Infrastructure.Services
             {
                 _logger.LogWarning($"Не найдено файлов для копирования для компонента {rootComponent.PartNumber}");
                 _saveProgress.AddLogMessage($"Не найдено файлов для копирования для компонента {rootComponent.PartNumber}");
-                return;
+                return false;
             }
 
             ISwApplication swApp;
@@ -600,14 +601,14 @@ namespace Agrovent.Infrastructure.Services
                 {
                     _logger.LogError("Не удалось получить доступ к экземпляру SolidWorks Application.");
                     _saveProgress.AddLogMessage("Не удалось получить доступ к экземпляру SolidWorks Application.");
-                    return;
+                    return false;
                 }
             }
             catch (Exception ex)
             {
                 _logger.LogError(ex, "Ошибка при получении экземпляра SolidWorks Application.");
                 _saveProgress.AddLogMessage($"Ошибка при получении экземпляра SolidWorks Application. {ex.Message}");
-                return;
+                return false;
             }
 
             if (rootComponent is IAGR_HasFile rootFileComponent && !string.IsNullOrEmpty(rootFileComponent.CurrentModelFilePath))
@@ -656,7 +657,7 @@ namespace Agrovent.Infrastructure.Services
                 {
                     _logger.LogError("Не все целевые пути были вычислены. Операция копирования отменена.");
                     _saveProgress.AddLogMessage("Не все целевые пути были вычислены. Операция копирования отменена.");
-                    return;
+                    return false;
                 }
 
                 var sourceFile = rootFileComponent.CurrentModelFilePath;
@@ -665,7 +666,7 @@ namespace Agrovent.Infrastructure.Services
                 {
                     _logger.LogError($"Не найдена информация для исходного файла rootComponent {sourceFile}.");
                     _saveProgress.AddLogMessage($"Не найдена информация для исходного файла rootComponent {sourceFile}.");
-                    return;
+                    return false;
                 }
 
                 // Целевой путь для корневого компонента
@@ -710,22 +711,26 @@ namespace Agrovent.Infrastructure.Services
                     if (errorsRaw != 0)
                     {
                         _logger.LogError($"Ошибки SolidWorks при копировании файлов через CopyDocument: {JsonSerializer.Serialize(errorsRaw)}");
+                        return false;
                     }
                     else
                     {
                         _logger.LogInformation($"Файлы успешно скопированы в Production для компонента {rootPartNumber}.");
                         _saveProgress.AddLogMessage($"Файлы успешно скопированы в Production для компонента {rootPartNumber}.");
+                        return true;
                     }
                 }
                 catch (Exception ex)
                 {
                     _logger.LogError(ex, $"Исключение при вызове SW CopyDocument для компонента {rootPartNumber}.");
+                    return false;
                 }
             }
             else
             {
                 _logger.LogWarning($"RootComponent {rootPartNumber} не реализует IAGR_HasFile или FilePath пуст.");
                 _saveProgress.AddLogMessage($"RootComponent {rootPartNumber} не реализует IAGR_HasFile или FilePath пуст.");
+                return false;
             }
         }
 

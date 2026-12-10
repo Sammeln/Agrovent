@@ -126,8 +126,15 @@ namespace Agrovent.BatchHelper.Workers
                 else
                 {
                     job.Status = AGR_JobStatus_e.Pending;
-                    _logger.LogWarning(ex, "Задание {JobId} ({JobType}) вернётся в очередь, попытка {Attempts}/{MaxAttempts}",
-                        job.Id, job.Type, job.Attempts, job.MaxAttempts);
+                    job.StartedAt = null;
+                    // Сначала фиксируем Pending, затем ждём: при остановке службы задание не останется Running.
+                    await context.SaveChangesAsync(CancellationToken.None);
+                    var retryDelay = Math.Max(1, _options.RetryDelaySeconds);
+                    _logger.LogWarning(ex,
+                        "Задание {JobId} ({JobType}) вернётся в очередь через {RetryDelay} с, попытка {Attempts}/{MaxAttempts}",
+                        job.Id, job.Type, retryDelay, job.Attempts, job.MaxAttempts);
+                    await Task.Delay(TimeSpan.FromSeconds(retryDelay), ct);
+                    return true;
                 }
             }
 

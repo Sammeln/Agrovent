@@ -1,0 +1,343 @@
+/* AGR Dispatcher — минимальные стили каркаса (этап 2.7) */
+
+* {
+    box-sizing: border-box;
+}
+
+body {
+    margin: 0;
+    font-family: "Segoe UI", Arial, sans-serif;
+    font-size: 14px;
+    color: #1e2329;
+    background: #f4f5f7;
+}
+
+/* Верхняя панель */
+.top-bar {
+    display: flex;
+    align-items: center;
+    gap: 24px;
+    padding: 0 20px;
+    height: 48px;
+    background: #1f3a5f;
+    color: #fff;
+}
+
+.top-bar .brand {
+    font-weight: 600;
+    font-size: 15px;
+}
+
+.top-bar nav {
+    display: flex;
+    gap: 4px;
+}
+
+.top-bar nav a {
+    color: #c9d6e8;
+    text-decoration: none;
+    padding: 6px 14px;
+    border-radius: 4px;
+}
+
+.top-bar nav a:hover {
+    color: #fff;
+    background: rgba(255, 255, 255, 0.12);
+}
+
+.top-bar nav a.active {
+    color: #fff;
+    background: rgba(255, 255, 255, 0.2);
+}
+
+.content {
+    padding: 16px 20px;
+}
+
+h1 {
+    font-size: 18px;
+    margin: 4px 0 12px;
+}
+
+/* Панель инструментов */
+.toolbar {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    margin-bottom: 12px;
+}
+
+.search {
+    width: 320px;
+    padding: 6px 10px;
+    border: 1px solid #c3cad2;
+    border-radius: 4px;
+    font-size: 14px;
+}
+
+.check {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    user-select: none;
+}
+
+.btn {
+    padding: 6px 14px;
+    border: 1px solid #1f3a5f;
+    border-radius: 4px;
+    background: #1f3a5f;
+    color: #fff;
+    font-size: 13px;
+    cursor: pointer;
+}
+
+.btn:disabled {
+    opacity: 0.5;
+    cursor: default;
+}
+
+.btn-small {
+    padding: 3px 8px;
+    font-size: 12px;
+}
+
+.notice {
+    margin-bottom: 10px;
+    padding: 8px 12px;
+    background: #e8f1e4;
+    border: 1px solid #9dc08b;
+    border-radius: 4px;
+}
+
+/* Таблица */
+.grid {
+    width: 100%;
+    border-collapse: collapse;
+    background: #fff;
+}
+
+.grid th, .grid td {
+    padding: 6px 10px;
+    border-bottom: 1px solid #e3e6ea;
+    text-align: left;
+    white-space: nowrap;
+}
+
+.grid th {
+    background: #eceff3;
+    font-weight: 600;
+    position: sticky;
+    top: 0;
+}
+
+.grid tr.row-attention {
+    background: #fdf3e7;
+}
+
+.mono {
+    font-family: Consolas, monospace;
+}
+
+.error-cell {
+    max-width: 320px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    color: #b3261e;
+}
+
+/* Вкладка разбора артикулов */
+.candidate-select {
+    max-width: 340px;
+    padding: 4px 6px;
+    border: 1px solid #c3cad2;
+    border-radius: 4px;
+}
+
+.article-input {
+    width: 100px;
+    padding: 4px 6px;
+    border: 1px solid #c3cad2;
+    border-radius: 4px;
+}
+
+.actions-cell {
+    display: flex;
+    gap: 6px;
+}
+
+.btn-secondary {
+    background: #fff;
+    color: #1f3a5f;
+}
+
+.pager-note {
+    color: #5a636e;
+}
+
+.pager {
+    margin-top: 10px;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    color: #5a636e;
+}
+
+/* Статусы */
+.st {
+    display: inline-block;
+    padding: 2px 8px;
+    border-radius: 10px;
+    font-size: 12px;
+}
+
+.st-ok {
+    background: #e3f2e5;
+    color: #1b6e2a;
+}
+
+.st-warn {
+    background: #fdf0d5;
+    color: #92610a;
+}
+
+.st-err {
+    background: #fbe3e1;
+    color: #b3261e;
+}
+
+.st-info {
+    background: #e0ecf9;
+    color: #1f4e8c;
+}
+
+.st-none {
+    color: #9aa2ab;
+}
+
+.st-err-text {
+    color: #b3261e;
+    font-weight: 600;
+}
+
+.badge-warn {
+    background: #fdf0d5;
+    color: #92610a;
+    border-radius: 10px;
+    padding: 1px 8px;
+    font-size: 12px;
+}
+
+/* Карточки зеркал ERP */
+.sync-strip {
+    display: flex;
+    gap: 12px;
+    margin-bottom: 16px;
+    flex-wrap: wrap;
+}
+
+.sync-card {
+    background: #fff;
+    border: 1px solid #e3e6ea;
+    border-radius: 6px;
+    padding: 10px 14px;
+    min-width: 170px;
+}
+
+.sync-card.sync-stale {
+    border-color: #b3261e;
+    background: #fdf6f5;
+}
+
+.sync-name {
+    font-weight: 600;
+    margin-bottom: 4px;
+}
+
+.sync-meta {
+    color: #5a636e;
+    font-size: 12px;
+}
+
+.sync-actions {
+    margin-top: 8px;
+    display: flex;
+    gap: 6px;
+}
+
+/* Превью компонента: маленькая миниатюра, по наведению — увеличение */
+.preview {
+    width: 36px;
+    height: 36px;
+    object-fit: contain;
+    transition: transform .15s;
+}
+
+    .preview:hover {
+        transform: scale(20);
+        transform-origin: left center;
+        position: relative;
+        z-index: 100;
+        background: #fff;
+        box-shadow: 0 2px 8px rgba(0, 0, 0, .3);
+    }
+
+/* Контекстные команды отмеченных компонентов */
+.context-backdrop {
+    position: fixed;
+    inset: 0;
+    z-index: 1100;
+}
+
+.context-menu {
+    position: fixed;
+    z-index: 1101;
+    min-width: 260px;
+    padding: 5px;
+    background: #fff;
+    border: 1px solid #b8c0ca;
+    border-radius: 5px;
+    box-shadow: 0 5px 20px rgba(0, 0, 0, .22);
+}
+
+.context-menu button {
+    display: block;
+    width: 100%;
+    padding: 8px 12px;
+    border: 0;
+    border-radius: 3px;
+    background: transparent;
+    color: #1e2329;
+    text-align: left;
+    cursor: pointer;
+}
+
+.context-menu button:hover:not(:disabled) {
+    background: #e8f0fa;
+}
+
+.context-menu button:disabled {
+    color: #9aa2ab;
+    cursor: default;
+}
+
+.context-selection {
+    padding: 4px 12px 7px;
+    color: #5a636e;
+    font-size: 12px;
+    border-bottom: 1px solid #e3e6ea;
+    margin-bottom: 4px;
+}
+
+/* Ошибка Blazor circuit */
+#blazor-error-ui {
+    display: none;
+    position: fixed;
+    bottom: 0;
+    left: 0;
+    right: 0;
+    padding: 10px 20px;
+    background: #fbe3e1;
+    color: #b3261e;
+    z-index: 1000;
+}

@@ -40,9 +40,11 @@ namespace Agrovent.BatchHelper.Jobs
             var payload = SyncJobPayload.Parse(job.Payload);
             var stopwatch = Stopwatch.StartNew();
 
-            // Курсор инкремента — MAX(Article) самого зеркала: самовосстанавливается
-            // и не требует изменения схемы БД.
-            var cursor = await _context.AvaArticles.MaxAsync(a => (int?)a.Article, ct) ?? 0;
+            // Курсор самовосстанавливается по зеркалу, но служебный артикул AVA не должен
+            // блокировать инкремент, даже если он уже был записан в PostgreSQL ранее.
+            var cursor = await _context.AvaArticles
+                .Where(a => a.Article != OracleErpReader.IgnoredServiceArticle)
+                .MaxAsync(a => (int?)a.Article, ct) ?? 0;
 
             long rows;
             string note;
