@@ -191,13 +191,23 @@ namespace Agrovent.Infrastructure.Services
                     item.Saved.PropertiesFingerprint = item.PropertiesFingerprint;
                 }
 
-                // 6.3: неотмеченные с изменёнными свойствами (геометрия совпала) - свойства в их версию, без новой версии
+                // 6.3: неотмеченные с изменёнными свойствами (геометрия совпала) - свойства в их версию, без новой версии.
+                // У покупного расхождение геометрии не требует новой версии: актуализируем только отпечаток существующей версии.
                 var updatedIds = new HashSet<int>();
-                foreach (var item in plan.Items.Values.Where(i => i.PropertiesChanged && i.Saved != null))
+                foreach (var item in plan.Items.Values.Where(i => (i.PropertiesChanged || i.PurchasedGeometryChanged) && i.Saved != null))
                 {
                     if (!updatedIds.Add(item.Saved!.Id)) continue;
-                    await _unitOfWork.ComponentRepository.UpdateReferencedVersionAsync(item.Saved, item.Component, item.FileProperties!);
-                    item.Saved.PropertiesFingerprint = item.PropertiesFingerprint;
+                    if (item.PropertiesChanged)
+                    {
+                        await _unitOfWork.ComponentRepository.UpdateReferencedVersionAsync(item.Saved, item.Component, item.FileProperties!);
+                        item.Saved.PropertiesFingerprint = item.PropertiesFingerprint;
+                    }
+                    if (item.PurchasedGeometryChanged)
+                    {
+                        item.Saved.GeometryFingerprint = item.GeometryFingerprint;
+                        _logger.LogInformation($"Обновлён отпечаток покупного {item.Component.Name} ({item.Component.PartNumber} v{item.Saved.Version}): {item.GeometryFingerprint}");
+                        _saveProgress.AddLogMessage($"Обновлён отпечаток покупного: {item.Component.Name} {item.Component.PartNumber} v{item.Saved.Version}");
+                    }
                 }
                 var savedCount = await _unitOfWork.CompleteAsync();
                 _saveProgress.AddLogMessage($"Подготовлено {savedCount} записей БД.");

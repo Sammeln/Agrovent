@@ -51,9 +51,10 @@ namespace Agrovent.Services
         }
 
         /// <summary>Файлы, которые получают маркер: новые версии, неотмеченные с изменёнными свойствами,
-        /// покупные без маркера (MarkerOnly, без копирования).</summary>
+        /// покупные без маркера или с актуализированным отпечатком геометрии (без копирования).</summary>
         private static IEnumerable<AGR_VersionPlanItem> MarkedItems(AGR_SavePlan plan)
-            => plan.Items.Values.Where(i => i.Action == AGR_VersionAction_e.NewVersion || i.PropertiesChanged || i.MarkerOnly);
+            => plan.Items.Values.Where(i => i.Action == AGR_VersionAction_e.NewVersion || i.PropertiesChanged
+                || i.MarkerOnly || i.PurchasedGeometryChanged);
 
         /// <summary>Файл модели можно сохранить: нет атрибута «только чтение» и документ открыт не только для чтения.
         /// Библиотечные покупные часто только для чтения (6.5).</summary>
@@ -118,13 +119,18 @@ namespace Agrovent.Services
 
                 if (!_markers.SaveWithMarker(doc, marker, out var error))
                 {
-                    // Маркер покупного без копирования не обязателен: сохранение продолжается
-                    if (item.MarkerOnly) { _log($"Маркер не записан: {item.Component.Name} ({error})"); continue; }
+                    // Маркер покупного без копирования не обязателен: сохранение и обновление БД продолжаются.
+                    if (item.MarkerOnly || item.PurchasedGeometryChanged)
+                    {
+                        _log($"Маркер не записан: {item.Component.Name} ({error})");
+                        continue;
+                    }
                     throw new InvalidOperationException($"{item.Component.Name}: маркер не записан ({error}).");
                 }
 
                 _log($"Маркер: {item.Component.Name} -> {marker.PartNumber} v{marker.Version}" +
-                     (item.PropertiesChanged ? " (обновлены свойства)" : ""));
+                     (item.PropertiesChanged ? " (обновлены свойства)" : "") +
+                     (item.PurchasedGeometryChanged ? " (обновлён отпечаток покупного)" : ""));
             }
         }
 

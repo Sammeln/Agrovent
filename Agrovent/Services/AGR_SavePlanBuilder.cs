@@ -169,8 +169,9 @@ namespace Agrovent.Services
                 }
                 else if (marker != null)
                 {
-                    // Вариант Б: неотмеченный компонент не должен быть изменён геометрически
-                    var changed = CheckFingerprint(comp, marker);
+                    // Вариант Б: неотмеченный компонент не должен быть изменён геометрически.
+                    // Для покупного расхождение не останавливает сохранение: актуальный отпечаток обновится в БД.
+                    var changed = CheckFingerprint(comp, marker, out var purchasedGeometry);
                     if (changed != null)
                     {
                         errors.Add(changed);
@@ -181,7 +182,9 @@ namespace Agrovent.Services
                         Component = comp,
                         Action = AGR_VersionAction_e.UseExisting,
                         ComponentId = marker.ComponentId,
-                        Version = marker.Version
+                        Version = marker.Version,
+                        GeometryFingerprint = purchasedGeometry,
+                        PurchasedGeometryChanged = purchasedGeometry != null
                     };
                 }
                 else if (comp.IsPurchased && componentId > 0)
@@ -276,16 +279,24 @@ namespace Agrovent.Services
             }
         }
 
-        /// <summary>null = совпадает (или сравнивать не с чем); иначе текст ошибки.</summary>
-        private string? CheckFingerprint(IAGR_BaseComponent comp, AGR_Marker marker)
+        /// <summary>null = совпадает (или сравнивать не с чем); иначе текст ошибки.
+        /// Для покупного через purchasedGeometry возвращается актуальный отпечаток, который нужно записать в БД.</summary>
+        private string? CheckFingerprint(IAGR_BaseComponent comp, AGR_Marker marker, out string? purchasedGeometry)
         {
+            purchasedGeometry = null;
             // Отпечаток другой версии алгоритма не сравниваем (ложная остановка хуже: после смены алгоритма стояли бы все)
             if (string.IsNullOrEmpty(marker.GeometryFingerprint) || !marker.FingerprintsComparable) return null;
             try
             {
                 var current = AGR_GeometryFingerprint.Compute(comp.SwDocument, out var canonical);
                 if (current == marker.GeometryFingerprint) return null;
-
+                if (comp.IsPurchased)
+                {
+                    purchasedGeometry = current;
+                    _logger.LogInformation($"Покупной {comp.Name} ({comp.PartNumber} v{marker.Version}): отпечаток будет обновлён " +
+                                           $"с {marker.GeometryFingerprint} на {current}. Текущее состояние:\n{canonical}");
+                    return null;
+                }
                 _logger.LogWarning($"Отпечаток {comp.Name} ({comp.PartNumber} v{marker.Version}) не совпал: " +
                                    $"маркер {marker.GeometryFingerprint}, сейчас {current}. Текущее состояние:\n{canonical}");
                 return $"{comp.Name} ({comp.PartNumber} v{marker.Version}): изменена геометрия или состав, " +

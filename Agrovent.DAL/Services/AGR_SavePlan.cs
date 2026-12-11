@@ -40,6 +40,10 @@ namespace Agrovent.DAL.Services
         /// файл версии в хранилище перезаписывается (с новым маркером), новая версия не создаётся.</summary>
         public bool PropertiesChanged { get; init; }
 
+        /// <summary>UseExisting покупного: текущая геометрия отличается от отпечатка в маркере.
+        /// Отпечаток существующей версии обновляется в БД, новая версия и перезапись файла в хранилище не нужны.</summary>
+        public bool PurchasedGeometryChanged { get; init; }
+
         /// <summary>UseExisting + PropertiesChanged: свойства файла (конфигурация, иначе Custom файла) для записи в БД.</summary>
         public IReadOnlyDictionary<string, string>? FileProperties { get; init; }
 
