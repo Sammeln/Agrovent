@@ -59,6 +59,9 @@ namespace Agrovent.ViewModels.PackNGo
                                    ?? Component.SwDocument?.Path
                                    ?? string.Empty;
 
+        /// <summary>Превью модели из общего компонента; используется в таблице и карточках.</summary>
+        public byte[]? Preview => Component.Preview;
+
         /// <summary>Папка исходного файла (колонка "В папке").</summary>
         public string SourceFolder => string.IsNullOrEmpty(FilePath) ? string.Empty : Path.GetDirectoryName(FilePath) ?? string.Empty;
 

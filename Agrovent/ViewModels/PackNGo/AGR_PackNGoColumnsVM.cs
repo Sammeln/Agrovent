@@ -10,6 +10,13 @@ namespace Agrovent.ViewModels.PackNGo
     {
         public const double MinWidth = 40;
 
+        private double _previewWidth = 64;
+        public double PreviewWidth
+        {
+            get => _previewWidth;
+            set => Set(ref _previewWidth, Math.Max(MinWidth, value));
+        }
+
         private double _nameWidth = 300;
         public double NameWidth
         {

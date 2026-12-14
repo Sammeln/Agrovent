@@ -397,6 +397,17 @@ namespace Agrovent.ViewModels.PackNGo
 
         #endregion
 
+        #region Вариант представления
+
+        private bool _isCardView;
+        public bool IsCardView
+        {
+            get => _isCardView;
+            set => Set(ref _isCardView, value);
+        }
+
+        #endregion
+
         #region Префикс / суффикс
 
         private bool _usePrefix;
@@ -506,6 +517,28 @@ namespace Agrovent.ViewModels.PackNGo
         #endregion
 
         #region COMMANDS
+
+        #region ShowTableCommand
+        private ICommand _ShowTableCommand;
+        public ICommand ShowTableCommand => _ShowTableCommand
+            ??= new RelayCommand(OnShowTableCommandExecuted, CanShowTableCommandExecute);
+        private bool CanShowTableCommandExecute(object p) => true;
+        private void OnShowTableCommandExecuted(object p)
+        {
+            IsCardView = false;
+        }
+        #endregion
+
+        #region ShowCardsCommand
+        private ICommand _ShowCardsCommand;
+        public ICommand ShowCardsCommand => _ShowCardsCommand
+            ??= new RelayCommand(OnShowCardsCommandExecuted, CanShowCardsCommandExecute);
+        private bool CanShowCardsCommandExecute(object p) => true;
+        private void OnShowCardsCommandExecuted(object p)
+        {
+            IsCardView = true;
+        }
+        #endregion
 
         #region ToggleAllCommand
         private ICommand _ToggleAllCommand;

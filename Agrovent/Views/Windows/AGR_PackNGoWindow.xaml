@@ -4,12 +4,14 @@
         xmlns:vm="clr-namespace:Agrovent.ViewModels.PackNGo"
         xmlns:AGR_converter="clr-namespace:AgroventInfrastructure.AGR_Converters;assembly=AgroventInfrastructure"
         Title="Pack'n'Go"
-        Width="1100" Height="680"
-        MinWidth="700" MinHeight="400"
+        Width="1200" Height="720"
+        MinWidth="760" MinHeight="450"
         WindowStartupLocation="CenterOwner">
     <Window.Resources>
         <BooleanToVisibilityConverter x:Key="BoolToVisibilityConverter"/>
-        <AGR_converter:AGR_TreeColumnWidthConverter x:Key="ColumnWidthConverter"/>
+        <AGR_converter:AGR_TreeColumnWidthConverter x:Key="ColumnWidthConverter" IndentPerLevel="24"/>
+        <AGR_converter:AGR_IndentToMarginConverter x:Key="LevelMarginConverter"/>
+        <AGR_converter:AGR_ComponentTypeConverter x:Key="ComponentTypeConverter"/>
 
         <!-- Граница колонки в заголовке: тонкая линия, за которую тянут мышью -->
         <Style x:Key="ColumnResizeThumbStyle" TargetType="Thumb">
@@ -26,9 +28,42 @@
             </Setter>
         </Style>
 
-        <!-- Раскрытие узлов хранится в узле (IsExpanded), по умолчанию всё раскрыто -->
-        <Style TargetType="TreeViewItem">
-            <Setter Property="IsExpanded" Value="{Binding IsExpanded, Mode=TwoWay}"/>
+        <Style x:Key="PreviewImageStyle" TargetType="Image">
+            <Setter Property="Stretch" Value="Uniform"/>
+            <Setter Property="ToolTip">
+                <Setter.Value>
+                    <Image Source="{Binding ComponentVM.Preview}" Width="500" Stretch="Uniform"/>
+                </Setter.Value>
+            </Setter>
+            <Setter Property="ToolTipService.InitialShowDelay" Value="50"/>
+            <Setter Property="ToolTipService.Placement" Value="Right"/>
+        </Style>
+
+        <Style x:Key="ViewModeButtonStyle" TargetType="Button">
+            <Setter Property="Width" Value="100"/>
+            <Setter Property="Height" Value="28"/>
+            <Setter Property="Margin" Value="0,0,6,0"/>
+            <Setter Property="Background" Value="White"/>
+            <Setter Property="BorderBrush" Value="#AAB7C4"/>
+            <Setter Property="FontWeight" Value="Normal"/>
+        </Style>
+
+        <Style x:Key="TableViewButtonStyle" TargetType="Button" BasedOn="{StaticResource ViewModeButtonStyle}">
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding IsCardView}" Value="False">
+                    <Setter Property="Background" Value="#DCE6F1"/>
+                    <Setter Property="FontWeight" Value="SemiBold"/>
+                </DataTrigger>
+            </Style.Triggers>
+        </Style>
+
+        <Style x:Key="CardsViewButtonStyle" TargetType="Button" BasedOn="{StaticResource ViewModeButtonStyle}">
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding IsCardView}" Value="True">
+                    <Setter Property="Background" Value="#DCE6F1"/>
+                    <Setter Property="FontWeight" Value="SemiBold"/>
+                </DataTrigger>
+            </Style.Triggers>
         </Style>
 
         <!-- Переименованный компонент - зелёным, иначе чёрным -->
@@ -40,6 +75,303 @@
                 </DataTrigger>
             </Style.Triggers>
         </Style>
+
+        <Style x:Key="RenamedTextBoxStyle" TargetType="TextBox">
+            <Setter Property="Foreground" Value="Black"/>
+            <Setter Property="Background" Value="Transparent"/>
+            <Setter Property="BorderThickness" Value="0"/>
+            <Setter Property="VerticalAlignment" Value="Center"/>
+            <Setter Property="VerticalContentAlignment" Value="Center"/>
+            <Setter Property="Padding" Value="0"/>
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding ComponentVM.IsRenamed}" Value="True">
+                    <Setter Property="Foreground" Value="#1E9E1E"/>
+                </DataTrigger>
+            </Style.Triggers>
+        </Style>
+
+        <!-- Стрелка раскрытия общего шаблона строки дерева -->
+        <Style x:Key="ExpanderToggleStyle" TargetType="ToggleButton">
+            <Setter Property="Width" Value="24"/>
+            <Setter Property="Height" Value="24"/>
+            <Setter Property="Background" Value="Transparent"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ToggleButton">
+                        <Border Width="24" Height="24" Background="Transparent">
+                            <Path x:Name="Arrow"
+                                  Data="M 0 0 L 0 8 L 6 4 Z"
+                                  Fill="#555555"
+                                  Stretch="Fill"
+                                  Width="6" Height="8"
+                                  HorizontalAlignment="Center"
+                                  VerticalAlignment="Center"
+                                  RenderTransformOrigin="0.5,0.5">
+                                <Path.RenderTransform>
+                                    <RotateTransform Angle="0"/>
+                                </Path.RenderTransform>
+                            </Path>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsChecked" Value="True">
+                                <Setter TargetName="Arrow" Property="RenderTransform">
+                                    <Setter.Value>
+                                        <RotateTransform Angle="90"/>
+                                    </Setter.Value>
+                                </Setter>
+                            </Trigger>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Arrow" Property="Fill" Value="Black"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!-- Общий шаблон TreeViewItem: разделитель находится вне содержимого узла,
+             поэтому проходит на всю ширину строки, включая область стрелки. -->
+        <Style TargetType="TreeViewItem">
+            <Setter Property="IsExpanded" Value="{Binding IsExpanded, Mode=TwoWay}"/>
+            <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="TreeViewItem">
+                        <Grid>
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto"/>
+                                <RowDefinition Height="*"/>
+                            </Grid.RowDefinitions>
+                            <Border x:Name="HeaderBorder"
+                                    Grid.Row="0"
+                                    BorderBrush="#D4D4D4"
+                                    BorderThickness="0,0,0,1"
+                                    HorizontalAlignment="Stretch">
+                                <!-- Отступ переносится внутрь строки: визуальная вложенность сохраняется,
+                                     а нижний разделитель остаётся на всю ширину TreeViewItem. -->
+                                <Grid Margin="{Binding Level, Converter={StaticResource LevelMarginConverter}, ConverterParameter=24}">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="24"/>
+                                        <ColumnDefinition Width="*"/>
+                                    </Grid.ColumnDefinitions>
+                                    <ToggleButton x:Name="Expander"
+                                                  Grid.Column="0"
+                                                  Style="{StaticResource ExpanderToggleStyle}"
+                                                  IsChecked="{Binding IsExpanded, Mode=TwoWay, RelativeSource={RelativeSource TemplatedParent}}"/>
+                                    <ContentPresenter x:Name="PART_Header"
+                                                      Grid.Column="1"
+                                                      ContentSource="Header"
+                                                      HorizontalAlignment="Stretch"/>
+                                </Grid>
+                            </Border>
+                            <ItemsPresenter x:Name="ItemsHost"
+                                            Grid.Row="1"
+                                            Visibility="Collapsed"/>
+                        </Grid>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="HasItems" Value="False">
+                                <Setter TargetName="Expander" Property="Visibility" Value="Collapsed"/>
+                            </Trigger>
+                            <Trigger Property="IsExpanded" Value="True">
+                                <Setter TargetName="ItemsHost" Property="Visibility" Value="Visible"/>
+                            </Trigger>
+                            <Trigger Property="IsSelected" Value="True">
+                                <Setter TargetName="HeaderBorder" Property="Background" Value="#EEF5FC"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!-- Табличное представление узла -->
+        <HierarchicalDataTemplate x:Key="TableNodeTemplate"
+                                  DataType="{x:Type vm:AGR_PackNGoNodeVM}"
+                                  ItemsSource="{Binding Children}">
+            <Grid Margin="0,2,0,2" HorizontalAlignment="Stretch">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="22"/>
+                    <ColumnDefinition Width="{Binding Columns.PreviewWidth, Converter={StaticResource ColumnWidthConverter}}"/>
+                    <!-- Сужается на отступ уровня, чтобы следующие колонки были выровнены -->
+                    <ColumnDefinition>
+                        <ColumnDefinition.Width>
+                            <MultiBinding Converter="{StaticResource ColumnWidthConverter}">
+                                <Binding Path="Columns.NameWidth"/>
+                                <Binding Path="Level"/>
+                            </MultiBinding>
+                        </ColumnDefinition.Width>
+                    </ColumnDefinition>
+                    <ColumnDefinition Width="{Binding Columns.FolderWidth, Converter={StaticResource ColumnWidthConverter}}"/>
+                    <ColumnDefinition Width="{Binding Columns.SaveAsWidth, Converter={StaticResource ColumnWidthConverter}}"/>
+                    <ColumnDefinition Width="{Binding Columns.PartNumberWidth, Converter={StaticResource ColumnWidthConverter}}"/>
+                </Grid.ColumnDefinitions>
+
+                <!-- Копировать компонент (корень копируется всегда) -->
+                <CheckBox Grid.Column="0" VerticalAlignment="Center"
+                          IsEnabled="{Binding CanToggle, Mode=OneTime}"
+                          IsChecked="{Binding IsChecked, Mode=TwoWay}"/>
+
+                <Border Grid.Column="1" Width="52" Height="48" Margin="0,0,6,0"
+                        HorizontalAlignment="Left" BorderBrush="#DDDDDD" BorderThickness="1">
+                    <Image Source="{Binding ComponentVM.Preview}" Style="{StaticResource PreviewImageStyle}"/>
+                </Border>
+
+                <TextBlock Grid.Column="2" Text="{Binding DisplayName}" ToolTip="{Binding ComponentVM.FilePath}"
+                           TextTrimming="CharacterEllipsis" VerticalAlignment="Center" Margin="0,0,6,0"/>
+
+                <TextBlock Grid.Column="3" Text="{Binding ComponentVM.SourceFolder}" ToolTip="{Binding ComponentVM.SourceFolder}"
+                           TextTrimming="CharacterEllipsis" VerticalAlignment="Center" Margin="0,0,6,0"/>
+
+                <!-- "Сохранить как": префикс + редактируемое имя + суффикс -->
+                <DockPanel Grid.Column="4" Margin="0,1,6,1" IsEnabled="{Binding ComponentVM.CanRename}">
+                    <TextBlock DockPanel.Dock="Left" Text="{Binding ComponentVM.EffectivePrefix}"
+                               Style="{StaticResource RenamedTextStyle}" VerticalAlignment="Center"/>
+                    <TextBlock DockPanel.Dock="Right" Text="{Binding ComponentVM.EffectiveSuffix}"
+                               Style="{StaticResource RenamedTextStyle}" VerticalAlignment="Center"/>
+                    <TextBox Text="{Binding ComponentVM.SaveAsName, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                             Style="{StaticResource RenamedTextBoxStyle}"/>
+                </DockPanel>
+
+                <!-- PartNumber: светло-зелёный фон у новых, ПКМ "Новый" -->
+                <Border Grid.Column="5" Padding="4,0">
+                    <Border.Style>
+                        <Style TargetType="Border">
+                            <Setter Property="Background" Value="Transparent"/>
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding ComponentVM.IsNewPartNumber}" Value="True">
+                                    <Setter Property="Background" Value="#C8F7C5"/>
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </Border.Style>
+                    <Border.ContextMenu>
+                        <ContextMenu>
+                            <MenuItem Header="Новый" Command="{Binding ComponentVM.SetNewCommand}"/>
+                            <MenuItem Header="Отменить «Новый»" Command="{Binding ComponentVM.ResetNewCommand}"/>
+                        </ContextMenu>
+                    </Border.ContextMenu>
+                    <TextBlock Text="{Binding ComponentVM.DisplayPartNumber}" VerticalAlignment="Center"/>
+                </Border>
+            </Grid>
+        </HierarchicalDataTemplate>
+
+        <!-- Карточное представление того же узла и того же ComponentVM -->
+        <HierarchicalDataTemplate x:Key="CardNodeTemplate"
+                                  DataType="{x:Type vm:AGR_PackNGoNodeVM}"
+                                  ItemsSource="{Binding Children}">
+            <Border Margin="0,5,8,7" Padding="0" CornerRadius="2">
+                <Border.Style>
+                    <Style TargetType="Border">
+                        <Setter Property="Background" Value="White"/>
+                        <Setter Property="BorderBrush" Value="#666666"/>
+                        <Setter Property="BorderThickness" Value="1"/>
+                        <Style.Triggers>
+                            <DataTrigger Binding="{Binding ComponentVM.IsNewPartNumber}" Value="True">
+                                <Setter Property="Background" Value="#C8F7C5"/>
+                            </DataTrigger>
+                            <DataTrigger Binding="{Binding ComponentVM.IsPurchased}" Value="True">
+                                <Setter Property="Background" Value="#E4E4E4"/>
+                                <Setter Property="BorderBrush" Value="#999999"/>
+                            </DataTrigger>
+                        </Style.Triggers>
+                    </Style>
+                </Border.Style>
+                <Border.ContextMenu>
+                    <ContextMenu>
+                        <MenuItem Header="Новый" Command="{Binding ComponentVM.SetNewCommand}"/>
+                        <MenuItem Header="Отменить «Новый»" Command="{Binding ComponentVM.ResetNewCommand}"/>
+                    </ContextMenu>
+                </Border.ContextMenu>
+
+                <Grid Margin="8">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="24"/>
+                        <ColumnDefinition Width="160"/>
+                        <ColumnDefinition Width="*"/>
+                    </Grid.ColumnDefinitions>
+
+                    <CheckBox Grid.Column="0" VerticalAlignment="Top" Margin="0,1,0,0"
+                              IsEnabled="{Binding CanToggle, Mode=OneTime}"
+                              IsChecked="{Binding IsChecked, Mode=TwoWay}"/>
+
+                    <Border Grid.Column="1" Width="150" Height="120"
+                            HorizontalAlignment="Left" VerticalAlignment="Top"
+                            Background="White" BorderBrush="#777777" BorderThickness="1">
+                        <Image Source="{Binding ComponentVM.Preview}" Style="{StaticResource PreviewImageStyle}"/>
+                    </Border>
+
+                    <Grid Grid.Column="2" Margin="12,0,4,0" VerticalAlignment="Top">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="120"/>
+                            <ColumnDefinition Width="*"/>
+                        </Grid.ColumnDefinitions>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="Auto"/>
+                        </Grid.RowDefinitions>
+
+                        <TextBlock Grid.Row="0" Grid.Column="0" Text="Наименование:"
+                                   Foreground="#666666" Margin="0,0,8,5" VerticalAlignment="Top"/>
+                        <TextBlock Grid.Row="0" Grid.Column="1" Text="{Binding DisplayName}"
+                                   TextWrapping="Wrap" Margin="0,0,0,5"/>
+
+                        <TextBlock Grid.Row="1" Grid.Column="0" Text="Сохранить как:"
+                                   Foreground="#666666" Margin="0,0,8,5" VerticalAlignment="Center"/>
+                        <DockPanel Grid.Row="1" Grid.Column="1" Margin="0,0,0,5"
+                                   IsEnabled="{Binding ComponentVM.CanRename}">
+                            <TextBlock DockPanel.Dock="Left" Text="{Binding ComponentVM.EffectivePrefix}"
+                                       Style="{StaticResource RenamedTextStyle}" VerticalAlignment="Center"/>
+                            <TextBlock DockPanel.Dock="Right" Text="{Binding ComponentVM.EffectiveSuffix}"
+                                       Style="{StaticResource RenamedTextStyle}" VerticalAlignment="Center"/>
+                            <TextBox Text="{Binding ComponentVM.SaveAsName, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                     Style="{StaticResource RenamedTextBoxStyle}" MinHeight="23"/>
+                        </DockPanel>
+
+                        <!-- У покупных скрывается вся строка PartNumber -->
+                        <Grid Grid.Row="2" Grid.ColumnSpan="2">
+                            <Grid.Style>
+                                <Style TargetType="Grid">
+                                    <Setter Property="Visibility" Value="Visible"/>
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding ComponentVM.IsPurchased}" Value="True">
+                                            <Setter Property="Visibility" Value="Collapsed"/>
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </Grid.Style>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="120"/>
+                                <ColumnDefinition Width="*"/>
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Grid.Column="0" Text="PartNumber:"
+                                       Foreground="#666666" Margin="0,0,8,5"/>
+                            <Border Grid.Column="1" Margin="0,0,0,5" Padding="0">
+                                <Border.ContextMenu>
+                                    <ContextMenu>
+                                        <MenuItem Header="Новый" Command="{Binding ComponentVM.SetNewCommand}"/>
+                                        <MenuItem Header="Отменить «Новый»" Command="{Binding ComponentVM.ResetNewCommand}"/>
+                                    </ContextMenu>
+                                </Border.ContextMenu>
+                                <TextBlock Text="{Binding ComponentVM.DisplayPartNumber}"/>
+                            </Border>
+                        </Grid>
+
+                        <TextBlock Grid.Row="3" Grid.Column="0" Text="Тип:"
+                                   Foreground="#666666" Margin="0,0,8,5"/>
+                        <TextBlock Grid.Row="3" Grid.Column="1" Margin="0,0,0,5"
+                                   Text="{Binding ComponentVM.ComponentType, Converter={StaticResource ComponentTypeConverter}}"/>
+
+                        <TextBlock Grid.Row="4" Grid.Column="0" Text="Папка:"
+                                   Foreground="#666666" Margin="0,0,8,0" VerticalAlignment="Top"/>
+                        <TextBlock Grid.Row="4" Grid.Column="1" Text="{Binding ComponentVM.SourceFolder}"
+                                   TextWrapping="Wrap" ToolTip="{Binding ComponentVM.SourceFolder}"/>
+                    </Grid>
+                </Grid>
+            </Border>
+        </HierarchicalDataTemplate>
     </Window.Resources>
 
     <Grid Margin="10">
@@ -52,111 +384,96 @@
             <RowDefinition Height="Auto"/>
         </Grid.RowDefinitions>
 
-        <!-- Заголовки колонок. Ширины общие со строками дерева (Columns); граница справа от
-             заголовка перетаскивается мышью, как в DataGrid (см. ColumnThumb_DragDelta). -->
-        <Grid Grid.Row="0" Margin="24,0,0,4">
-            <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="22"/>
-                <ColumnDefinition Width="{Binding Columns.NameWidth, Converter={StaticResource ColumnWidthConverter}}"/>
-                <ColumnDefinition Width="{Binding Columns.FolderWidth, Converter={StaticResource ColumnWidthConverter}}"/>
-                <ColumnDefinition Width="{Binding Columns.SaveAsWidth, Converter={StaticResource ColumnWidthConverter}}"/>
-                <ColumnDefinition Width="{Binding Columns.PartNumberWidth, Converter={StaticResource ColumnWidthConverter}}"/>
-                <ColumnDefinition Width="*"/>
-            </Grid.ColumnDefinitions>
-            <DockPanel Grid.Column="1">
-                <Thumb DockPanel.Dock="Right" Tag="Name" Style="{StaticResource ColumnResizeThumbStyle}" DragDelta="ColumnThumb_DragDelta"/>
-                <TextBlock Text="Имя" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
-            </DockPanel>
-            <DockPanel Grid.Column="2">
-                <Thumb DockPanel.Dock="Right" Tag="Folder" Style="{StaticResource ColumnResizeThumbStyle}" DragDelta="ColumnThumb_DragDelta"/>
-                <TextBlock Text="В папке" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
-            </DockPanel>
-            <DockPanel Grid.Column="3">
-                <Thumb DockPanel.Dock="Right" Tag="SaveAs" Style="{StaticResource ColumnResizeThumbStyle}" DragDelta="ColumnThumb_DragDelta"/>
-                <TextBlock Text="Сохранить как" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
-            </DockPanel>
-            <DockPanel Grid.Column="4">
-                <Thumb DockPanel.Dock="Right" Tag="PartNumber" Style="{StaticResource ColumnResizeThumbStyle}" DragDelta="ColumnThumb_DragDelta"/>
-                <TextBlock Text="PartNumber" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
-            </DockPanel>
+        <Grid Grid.Row="0">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="Auto"/>
+            </Grid.RowDefinitions>
+
+            <StackPanel Grid.Row="0" Orientation="Horizontal" Margin="0,0,0,8">
+                <TextBlock Text="Вид:" VerticalAlignment="Center" Margin="0,0,10,0" FontWeight="SemiBold"/>
+                <Button Content="Таблица" Style="{StaticResource TableViewButtonStyle}"
+                        Command="{Binding ShowTableCommand}"/>
+                <Button Content="Карточки" Style="{StaticResource CardsViewButtonStyle}"
+                        Command="{Binding ShowCardsCommand}"/>
+            </StackPanel>
+
+            <!-- Заголовки таблицы. Ширины общие со строками дерева (Columns). -->
+            <Grid Grid.Row="1" Margin="24,0,0,4">
+                <Grid.Style>
+                    <Style TargetType="Grid">
+                        <Setter Property="Visibility" Value="Visible"/>
+                        <Style.Triggers>
+                            <DataTrigger Binding="{Binding IsCardView}" Value="True">
+                                <Setter Property="Visibility" Value="Collapsed"/>
+                            </DataTrigger>
+                        </Style.Triggers>
+                    </Style>
+                </Grid.Style>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="22"/>
+                    <ColumnDefinition Width="{Binding Columns.PreviewWidth, Converter={StaticResource ColumnWidthConverter}}"/>
+                    <ColumnDefinition Width="{Binding Columns.NameWidth, Converter={StaticResource ColumnWidthConverter}}"/>
+                    <ColumnDefinition Width="{Binding Columns.FolderWidth, Converter={StaticResource ColumnWidthConverter}}"/>
+                    <ColumnDefinition Width="{Binding Columns.SaveAsWidth, Converter={StaticResource ColumnWidthConverter}}"/>
+                    <ColumnDefinition Width="{Binding Columns.PartNumberWidth, Converter={StaticResource ColumnWidthConverter}}"/>
+                    <ColumnDefinition Width="*"/>
+                </Grid.ColumnDefinitions>
+                <DockPanel Grid.Column="1">
+                    <Thumb DockPanel.Dock="Right" Tag="Preview" Style="{StaticResource ColumnResizeThumbStyle}" DragDelta="ColumnThumb_DragDelta"/>
+                    <TextBlock Text="Превью" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
+                </DockPanel>
+                <DockPanel Grid.Column="2">
+                    <Thumb DockPanel.Dock="Right" Tag="Name" Style="{StaticResource ColumnResizeThumbStyle}" DragDelta="ColumnThumb_DragDelta"/>
+                    <TextBlock Text="Имя" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
+                </DockPanel>
+                <DockPanel Grid.Column="3">
+                    <Thumb DockPanel.Dock="Right" Tag="Folder" Style="{StaticResource ColumnResizeThumbStyle}" DragDelta="ColumnThumb_DragDelta"/>
+                    <TextBlock Text="В папке" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
+                </DockPanel>
+                <DockPanel Grid.Column="4">
+                    <Thumb DockPanel.Dock="Right" Tag="SaveAs" Style="{StaticResource ColumnResizeThumbStyle}" DragDelta="ColumnThumb_DragDelta"/>
+                    <TextBlock Text="Сохранить как" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
+                </DockPanel>
+                <DockPanel Grid.Column="5">
+                    <Thumb DockPanel.Dock="Right" Tag="PartNumber" Style="{StaticResource ColumnResizeThumbStyle}" DragDelta="ColumnThumb_DragDelta"/>
+                    <TextBlock Text="PartNumber" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
+                </DockPanel>
+            </Grid>
         </Grid>
 
-        <TreeView Grid.Row="1" ItemsSource="{Binding Roots}">
-            <TreeView.ItemTemplate>
-                <HierarchicalDataTemplate DataType="{x:Type vm:AGR_PackNGoNodeVM}" ItemsSource="{Binding Children}">
-                    <Grid>
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="22"/>
-                            <!-- Сужается на отступ уровня, чтобы следующие колонки были выровнены -->
-                            <ColumnDefinition>
-                                <ColumnDefinition.Width>
-                                    <MultiBinding Converter="{StaticResource ColumnWidthConverter}">
-                                        <Binding Path="Columns.NameWidth"/>
-                                        <Binding Path="Level"/>
-                                    </MultiBinding>
-                                </ColumnDefinition.Width>
-                            </ColumnDefinition>
-                            <ColumnDefinition Width="{Binding Columns.FolderWidth, Converter={StaticResource ColumnWidthConverter}}"/>
-                            <ColumnDefinition Width="{Binding Columns.SaveAsWidth, Converter={StaticResource ColumnWidthConverter}}"/>
-                            <ColumnDefinition Width="{Binding Columns.PartNumberWidth, Converter={StaticResource ColumnWidthConverter}}"/>
-                        </Grid.ColumnDefinitions>
+        <TreeView Grid.Row="1" ItemsSource="{Binding Roots}"
+                  ItemTemplate="{StaticResource TableNodeTemplate}"
+                  HorizontalContentAlignment="Stretch"
+                  ScrollViewer.HorizontalScrollBarVisibility="Auto"
+                  ScrollViewer.VerticalScrollBarVisibility="Auto">
+            <TreeView.Style>
+                <Style TargetType="TreeView">
+                    <Setter Property="Visibility" Value="Visible"/>
+                    <Style.Triggers>
+                        <DataTrigger Binding="{Binding IsCardView}" Value="True">
+                            <Setter Property="Visibility" Value="Collapsed"/>
+                        </DataTrigger>
+                    </Style.Triggers>
+                </Style>
+            </TreeView.Style>
+        </TreeView>
 
-                        <!-- Копировать компонент (корень копируется всегда) -->
-                        <CheckBox Grid.Column="0" VerticalAlignment="Center"
-                                  IsEnabled="{Binding CanToggle, Mode=OneTime}"
-                                  IsChecked="{Binding IsChecked, Mode=TwoWay}"/>
-
-                        <TextBlock Grid.Column="1" Text="{Binding DisplayName}" ToolTip="{Binding ComponentVM.FilePath}"
-                                   TextTrimming="CharacterEllipsis" VerticalAlignment="Center" Margin="0,0,6,0"/>
-
-                        <TextBlock Grid.Column="2" Text="{Binding ComponentVM.SourceFolder}" ToolTip="{Binding ComponentVM.SourceFolder}"
-                                   TextTrimming="CharacterEllipsis" VerticalAlignment="Center" Margin="0,0,6,0"/>
-
-                        <!-- "Сохранить как": префикс + редактируемое имя + суффикс. Для не отмеченных
-                             и покупных недоступно (CanRename). -->
-                        <DockPanel Grid.Column="3" Margin="0,1,6,1" IsEnabled="{Binding ComponentVM.CanRename}">
-                            <TextBlock DockPanel.Dock="Left" Text="{Binding ComponentVM.EffectivePrefix}"
-                                       Style="{StaticResource RenamedTextStyle}" VerticalAlignment="Center"/>
-                            <TextBlock DockPanel.Dock="Right" Text="{Binding ComponentVM.EffectiveSuffix}"
-                                       Style="{StaticResource RenamedTextStyle}" VerticalAlignment="Center"/>
-                            <TextBox Text="{Binding ComponentVM.SaveAsName, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
-                                     BorderThickness="0" Background="Transparent" VerticalAlignment="Center" Padding="0">
-                                <TextBox.Style>
-                                    <Style TargetType="TextBox">
-                                        <Setter Property="Foreground" Value="Black"/>
-                                        <Style.Triggers>
-                                            <DataTrigger Binding="{Binding ComponentVM.IsRenamed}" Value="True">
-                                                <Setter Property="Foreground" Value="#1E9E1E"/>
-                                            </DataTrigger>
-                                        </Style.Triggers>
-                                    </Style>
-                                </TextBox.Style>
-                            </TextBox>
-                        </DockPanel>
-
-                        <!-- PartNumber - только отображение; светло-зелёный фон у новых, ПКМ "Новый" -->
-                        <Border Grid.Column="4" Padding="4,0">
-                            <Border.Style>
-                                <Style TargetType="Border">
-                                    <Setter Property="Background" Value="Transparent"/>
-                                    <Style.Triggers>
-                                        <DataTrigger Binding="{Binding ComponentVM.IsNewPartNumber}" Value="True">
-                                            <Setter Property="Background" Value="#C8F7C5"/>
-                                        </DataTrigger>
-                                    </Style.Triggers>
-                                </Style>
-                            </Border.Style>
-                            <Border.ContextMenu>
-                                <ContextMenu>
-                                    <MenuItem Header="Новый" Command="{Binding ComponentVM.SetNewCommand}"/>
-                                    <MenuItem Header="Отменить «Новый»" Command="{Binding ComponentVM.ResetNewCommand}"/>
-                                </ContextMenu>
-                            </Border.ContextMenu>
-                            <TextBlock Text="{Binding ComponentVM.DisplayPartNumber}" VerticalAlignment="Center"/>
-                        </Border>
-                    </Grid>
-                </HierarchicalDataTemplate>
-            </TreeView.ItemTemplate>
+        <TreeView Grid.Row="1" ItemsSource="{Binding Roots}"
+                  ItemTemplate="{StaticResource CardNodeTemplate}"
+                  HorizontalContentAlignment="Stretch"
+                  ScrollViewer.HorizontalScrollBarVisibility="Auto"
+                  ScrollViewer.VerticalScrollBarVisibility="Auto">
+            <TreeView.Style>
+                <Style TargetType="TreeView">
+                    <Setter Property="Visibility" Value="Collapsed"/>
+                    <Style.Triggers>
+                        <DataTrigger Binding="{Binding IsCardView}" Value="True">
+                            <Setter Property="Visibility" Value="Visible"/>
+                        </DataTrigger>
+                    </Style.Triggers>
+                </Style>
+            </TreeView.Style>
         </TreeView>
 
         <!-- Отметить все / Найти-Заменить -->
@@ -213,7 +530,7 @@
                     CommandParameter="{Binding RelativeSource={RelativeSource AncestorType=Window}}"/>
         </StackPanel>
 
-        <!-- Оверлей загрузки на время сохранения (см. IsLoading/LoadingStatus в BaseViewModel) -->
+        <!-- Оверлей загрузки на время сохранения -->
         <Grid Grid.Row="0" Grid.RowSpan="6"
               Background="#AAFFFFFF"
               Visibility="{Binding IsLoading, Converter={StaticResource BoolToVisibilityConverter}}">

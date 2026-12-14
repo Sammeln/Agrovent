@@ -28,6 +28,7 @@ namespace Agrovent.Views.Windows
 
             switch (thumb.Tag as string)
             {
+                case "Preview": columns.PreviewWidth += e.HorizontalChange; break;
                 case "Name": columns.NameWidth += e.HorizontalChange; break;
                 case "Folder": columns.FolderWidth += e.HorizontalChange; break;
                 case "SaveAs": columns.SaveAsWidth += e.HorizontalChange; break;
