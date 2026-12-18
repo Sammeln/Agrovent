@@ -120,6 +120,7 @@ namespace Agrovent.BatchHelper.Workers
         {
             var exists = await context.Jobs.AnyAsync(j => j.Type == type &&
                 (j.Status == AGR_JobStatus_e.Pending || j.Status == AGR_JobStatus_e.Running), ct);
+            
             if (exists)
                 return false;
 

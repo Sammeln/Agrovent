@@ -168,7 +168,8 @@ namespace Agrovent.Infrastructure.Handlers
         }
         private int OnFileSaveAsNotify2(string FileName)
         {
-            var oldSwDoc = m_AddIn.Application.Documents.First(x => x.Path == FileName);
+            var oldSwDoc = m_AddIn.Application.Documents.FirstOrDefault(x => x.Path == FileName);
+            if (oldSwDoc is null) return 0;
             var extension = Path.GetExtension(FileName);
             swDocumentTypes_e docType = swDocumentTypes_e.swDocNONE;
 

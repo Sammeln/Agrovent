@@ -278,7 +278,8 @@ namespace Agrovent.DAL.Services.Repositories
         {
             var _component = new Component
             {
-                CreatedAt = DateTime.UtcNow,
+                StorageGuid = Guid.NewGuid(),
+                CreatedAt = DateTime.UtcNow
             };
             _context.Components.Add(_component);
             await _context.SaveChangesAsync();

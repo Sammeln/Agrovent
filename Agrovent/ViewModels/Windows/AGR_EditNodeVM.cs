@@ -1,4 +1,4 @@
-﻿namespace Agrovent.ViewModels.Windows
+namespace Agrovent.ViewModels.Windows
 {
     using System.Collections.ObjectModel;
     using System.IO;
@@ -25,12 +25,56 @@
         Cancel
     }
 
+    /// <summary>Общие ширины колонок табличного представления (px).</summary>
+    public class AGR_EditSelectionColumnsVM : BaseViewModel
+    {
+        public const double MinWidth = 40;
+
+        private double _previewWidth = 64;
+        public double PreviewWidth
+        {
+            get => _previewWidth;
+            set => Set(ref _previewWidth, Math.Max(MinWidth, value));
+        }
+
+        private double _partNumberWidth = 220;
+        public double PartNumberWidth
+        {
+            get => _partNumberWidth;
+            set => Set(ref _partNumberWidth, Math.Max(MinWidth, value));
+        }
+
+        private double _nameWidth = 200;
+        public double NameWidth
+        {
+            get => _nameWidth;
+            set => Set(ref _nameWidth, Math.Max(MinWidth, value));
+        }
+
+        private double _versionWidth = 50;
+        public double VersionWidth
+        {
+            get => _versionWidth;
+            set => Set(ref _versionWidth, Math.Max(MinWidth, value));
+        }
+
+        private double _stateWidth = 260;
+        public double StateWidth
+        {
+            get => _stateWidth;
+            set => Set(ref _stateWidth, Math.Max(MinWidth, value));
+        }
+    }
+
     public class AGR_EditNodeVM : System.ComponentModel.INotifyPropertyChanged
     {
         public int ComponentId { get; set; }                         // 0 = в БД нет
         public string PartNumber { get; init; } = "";
         public string Name { get; init; } = "";
         public string FilePath { get; init; } = "";
+        internal IAGR_BaseComponent? Component { get; init; }
+        /// <summary>Превью модели из общего компонента; используется в таблице и карточках.</summary>
+        public byte[]? Preview => Component?.Preview;
         /// <summary>Версия файла: из маркера, если он есть, иначе последняя в БД. Становится BaseVersion замка.</summary>
         public int Version { get; set; }
         /// <summary>Последняя версия в БД (для показа «устаревшей» версии файла).</summary>
@@ -54,14 +98,8 @@
         /// <summary>Глубина в дереве (корень = 0).</summary>
         public int Level => Parent == null ? 0 : Parent.Level + 1;
 
-        // TreeView сдвигает каждый уровень вправо на ширину колонки expander'а (19 px в стандартном
-        // шаблоне TreeViewItem). Колонку «Обозначение» сужаем на этот сдвиг, чтобы остальные колонки
-        // стояли ровно под заголовками на любом уровне.
-        private const double TreeIndent = 19;
-        private const double PartNumberColumnWidth = 220;
-        public GridLength PartNumberWidth => new(Math.Max(40, PartNumberColumnWidth - Level * TreeIndent));
-
         internal AGR_EditSelectionViewModel? Owner { get; set; }
+        public AGR_EditSelectionColumnsVM? Columns => Owner?.Columns;
 
         public bool IsInDatabase => ComponentId != 0;
 
@@ -126,6 +164,7 @@
     {
         public AGR_EditSelectionMode_e Mode { get; }
         public ObservableCollection<AGR_EditNodeVM> Roots { get; } = new();
+        public AGR_EditSelectionColumnsVM Columns { get; } = new();
 
         public string Title => Mode == AGR_EditSelectionMode_e.Edit
             ? "Взять на редактирование"
@@ -144,6 +183,25 @@
         }
 
         public bool? DialogResult { get; private set; }
+
+        private bool _isCardView;
+        public bool IsCardView
+        {
+            get => _isCardView;
+            set => Set(ref _isCardView, value);
+        }
+
+        /// <summary>Все доступные для изменения компоненты отмечены.</summary>
+        public bool IsAllChecked
+        {
+            get
+            {
+                var nodes = Flatten().Where(n => n.CanToggle).ToList();
+                return nodes.Count > 0 && nodes.All(n => n.IsChecked);
+            }
+        }
+
+        public string ToggleAllText => IsAllChecked ? "Снять всё" : "Выделить всё";
 
         public AGR_EditSelectionViewModel(AGR_EditSelectionMode_e mode)
         {
@@ -173,6 +231,8 @@
                         d.SetCheckedSilently(true);
                 }
             }
+            OnPropertyChanged(nameof(IsAllChecked));
+            OnPropertyChanged(nameof(ToggleAllText));
             CommandManager.InvalidateRequerySuggested();
         }
 
@@ -306,6 +366,7 @@
             PartNumber = comp.PartNumber ?? "",
             Name = comp.Name ?? "",
             FilePath = GetPath(comp),
+            Component = comp,
             IsPurchased = comp.ComponentType == AGR_ComponentType_e.Purchased,
             Parent = parent,
             Owner = this
@@ -397,6 +458,46 @@
         #endregion
 
         #region COMMANDS
+
+        #region ShowTableCommand
+        private ICommand _ShowTableCommand;
+        public ICommand ShowTableCommand => _ShowTableCommand
+            ??= new RelayCommand(OnShowTableCommandExecuted, CanShowTableCommandExecute);
+        private bool CanShowTableCommandExecute(object p) => true;
+        private void OnShowTableCommandExecuted(object p)
+        {
+            IsCardView = false;
+        }
+        #endregion
+
+        #region ShowCardsCommand
+        private ICommand _ShowCardsCommand;
+        public ICommand ShowCardsCommand => _ShowCardsCommand
+            ??= new RelayCommand(OnShowCardsCommandExecuted, CanShowCardsCommandExecute);
+        private bool CanShowCardsCommandExecute(object p) => true;
+        private void OnShowCardsCommandExecuted(object p)
+        {
+            IsCardView = true;
+        }
+        #endregion
+
+        #region ToggleAllCommand
+        private ICommand _ToggleAllCommand;
+        public ICommand ToggleAllCommand => _ToggleAllCommand
+            ??= new RelayCommand(OnToggleAllCommandExecuted, CanToggleAllCommandExecute);
+        private bool CanToggleAllCommandExecute(object p) => Flatten().Any(n => n.CanToggle);
+        private void OnToggleAllCommandExecuted(object p)
+        {
+            var value = !IsAllChecked;
+            var nodes = Flatten()
+                .Where(n => n.CanToggle)
+                .GroupBy(n => n.ComponentId)
+                .Select(g => g.First())
+                .ToList();
+
+            foreach (var node in nodes) SetChecked(node, value);
+        }
+        #endregion
 
         #region ConfirmEditSelectionCommand
         private ICommand _ConfirmEditSelectionCommand;

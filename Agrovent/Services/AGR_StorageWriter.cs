@@ -174,7 +174,19 @@ namespace Agrovent.Services
                     cv.Files.FirstOrDefault(f => f.FileType == AGR_FileType_e.StorageModel)?.FilePath);
                 if (!File.Exists(storagePath))
                 {
-                    errors.Add($"{item.Component.Name} v{cv.Version}: нет файла версии в хранилище ({storagePath}).");
+                    var modelFileName = Path.GetFileName(model);
+                    var destFolder = Path.GetDirectoryName(storagePath);
+                    var destFilePath = Path.Combine(destFolder, modelFileName);
+                    File.Copy(modelFileName, destFilePath);
+
+                    if (File.Exists(destFilePath))
+                    {
+                        storagePath = destFilePath;
+                    }
+                    else
+                    {
+                        errors.Add($"{item.Component.Name} v{cv.Version}: нет файла версии в хранилище ({storagePath}).");
+                    }
                     continue;
                 }
 
@@ -241,7 +253,7 @@ namespace Agrovent.Services
             {
                 foreach (var (local, storage) in existing)
                 {
-                    
+
                     if (_swApp.Sw.ReplaceReferencedDocument(asm, local, storage))
                         _logger.LogDebug($"Ссылка {Path.GetFileName(asm)}: {local} -> {storage}");
                 }

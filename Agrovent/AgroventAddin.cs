@@ -140,7 +140,7 @@ namespace Agrovent
             try
             {
                 Microsoft.Xaml.Behaviors.Behavior behavior;
-
+                
                 // Инициализация контейнера сервисов
                 InitDI();
 
