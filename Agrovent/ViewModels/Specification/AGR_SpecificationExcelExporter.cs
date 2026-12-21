@@ -45,11 +45,11 @@ namespace Agrovent.ViewModels.Specification
             string configName,
             string partNumber,
             string articleText,
-            IEnumerable<AGR_SpecificationItemVM> items)
+            IEnumerable<IAGR_SpecificationRow> items)
         {
             if (string.IsNullOrWhiteSpace(filePath)) throw new ArgumentException("Не указан путь к файлу.", nameof(filePath));
 
-            var all = (items ?? Enumerable.Empty<AGR_SpecificationItemVM>()).Where(i => i != null).ToList();
+            var all = (items ?? Enumerable.Empty<IAGR_SpecificationRow>()).Where(i => i != null).ToList();
 
             var wb = new XSSFWorkbook();
             var sheet = wb.CreateSheet("Спецификация");
@@ -127,7 +127,7 @@ namespace Agrovent.ViewModels.Specification
             return rowIndex + 1;
         }
 
-        private static int WriteSection(ISheet sheet, Styles st, int rowIndex, string title, List<AGR_SpecificationItemVM> group)
+        private static int WriteSection(ISheet sheet, Styles st, int rowIndex, string title, List<IAGR_SpecificationRow> group)
         {
             if (group.Count == 0) return rowIndex;
 
@@ -152,7 +152,7 @@ namespace Agrovent.ViewModels.Specification
             return rowIndex;
         }
 
-        private static int WriteItemRow(ISheet sheet, Styles st, int rowIndex, AGR_SpecificationItemVM item)
+        private static int WriteItemRow(ISheet sheet, Styles st, int rowIndex, IAGR_SpecificationRow item)
         {
             var row = sheet.CreateRow(rowIndex);
 

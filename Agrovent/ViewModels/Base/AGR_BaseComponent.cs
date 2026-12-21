@@ -808,7 +808,7 @@ namespace Agrovent.ViewModels.Base
             {
                 if (ComponentType == AGR_ComponentType_e.Assembly)
                 {
-                    var vm = new AGR_AssemblyEditVM(PartNumber, Version, Name, unitOfWork,
+                    var vm = new AGR_AssemblyEditVM(PartNumber, Version, Name, unitOfWork, _scopeFactory,
                         AGR_ServiceContainer.GetService<ILogger<AGR_AssemblyEditVM>>());
                     //await vm.InitializeAsync(PartNumber, Version);
                     var view = new AGR_SpecificationWindow { DataContext = vm, Topmost = true, Title = $"Подробная информация" };

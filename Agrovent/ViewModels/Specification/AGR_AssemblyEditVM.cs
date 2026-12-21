@@ -1,6 +1,8 @@
 ﻿// File: ViewModels/Specification/AGR_AssemblyEditVM.cs
 using System.Collections.ObjectModel;
 using System.ComponentModel;
+using System.Diagnostics;
+using System.IO;
 using System.Windows;
 using System.Windows.Data;
 using System.Windows.Input;
@@ -14,6 +16,7 @@ using Agrovent.Views.Windows;
 using AgroventInfrastructure.Entities.Components;
 using AgroventInfrastructure.Enums;
 using AgroventInfrastructure.Interfaces;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
 namespace Agrovent.ViewModels.Specification
@@ -26,11 +29,12 @@ namespace Agrovent.ViewModels.Specification
 
     /// <summary>
     /// VM для окна AGR_SpecificationWindow в режиме редактирования
-    /// уже сохранённой в БД сборки (без версии, без экспорта, без живого документа SW).
+    /// уже сохранённой в БД сборки (без создания новой версии и без живого документа SW).
     /// </summary>
     public class AGR_AssemblyEditVM : BaseViewModel
     {
         private readonly IUnitOfWork _unitOfWork;
+        private readonly IServiceScopeFactory _scopeFactory;
         private readonly ILogger? _logger;
         private ComponentVersion _assemblyVersion;
 
@@ -40,9 +44,10 @@ namespace Agrovent.ViewModels.Specification
         private int _pendingVersion;
 
         public AGR_WindowMode_e Mode => AGR_WindowMode_e.EditExisting;
-        public AGR_AssemblyEditVM(string partNumber, int version, string displayName, IUnitOfWork unitOfWork, ILogger? logger = null)
+        public AGR_AssemblyEditVM(string partNumber, int version, string displayName, IUnitOfWork unitOfWork, IServiceScopeFactory scopeFactory, ILogger? logger = null)
         {
             _unitOfWork = unitOfWork ?? throw new ArgumentNullException(nameof(unitOfWork));
+            _scopeFactory = scopeFactory ?? throw new ArgumentNullException(nameof(scopeFactory));
             _logger = logger;
 
             Components = new ObservableCollection<AGR_AssemblyEditItemVM>();
@@ -53,9 +58,10 @@ namespace Agrovent.ViewModels.Specification
             _pendingPartNumber = partNumber;
             _pendingVersion = version;
         }
-        public AGR_AssemblyEditVM(AGR_ComponentRegistryItemVM registryItem, IUnitOfWork unitOfWork, ILogger? logger = null)
+        public AGR_AssemblyEditVM(AGR_ComponentRegistryItemVM registryItem, IUnitOfWork unitOfWork, IServiceScopeFactory scopeFactory, ILogger? logger = null)
         {
             _unitOfWork = unitOfWork ?? throw new ArgumentNullException(nameof(unitOfWork));
+            _scopeFactory = scopeFactory ?? throw new ArgumentNullException(nameof(scopeFactory));
             _logger = logger;
 
             Components = new ObservableCollection<AGR_AssemblyEditItemVM>();
@@ -384,6 +390,12 @@ namespace Agrovent.ViewModels.Specification
             GroupedComponentsView.SortDescriptions.Add(new SortDescription("Name", ListSortDirection.Ascending));
         }
 
+        private static string MakeSafeFileName(string name)
+        {
+            foreach (var c in Path.GetInvalidFileNameChars()) name = name.Replace(c, '_');
+            return name.Trim();
+        }
+
         private void DeselectAllComponents()
         {
             foreach (var item in Components) item.IsSelected = false;
@@ -640,6 +652,84 @@ namespace Agrovent.ViewModels.Specification
             catch (Exception ex)
             {
                 _logger?.LogError(ex, "Ошибка при выборе покрытия для главной сборки.");
+            }
+        }
+        #endregion
+
+        #region MatchArticlesCommand
+        private ICommand _MatchArticlesCommand;
+        public ICommand MatchArticlesCommand => _MatchArticlesCommand
+            ??= new RelayCommand(OnMatchArticlesCommandExecuted, CanMatchArticlesCommandExecute);
+        private bool CanMatchArticlesCommandExecute(object p) => true;
+        private void OnMatchArticlesCommandExecuted(object p)
+        {
+            if (Components == null || Components.Count == 0) return;
+
+            try
+            {
+                var logger = AGR_ServiceContainer.GetService<ILogger<AGR_MatchArticlesVM>>();
+                var matchVm = new AGR_MatchArticlesVM(Components, _scopeFactory, logger);
+
+                var matchView = new AGR_MatchArticlesWindow
+                {
+                    DataContext = matchVm,
+                    Owner = p as Window,
+                    Topmost = true
+                };
+                matchView.ShowDialog();
+
+                ValidateSpecification();
+            }
+            catch (Exception ex)
+            {
+                _logger?.LogError(ex, "Ошибка при открытии окна подбора артикулов.");
+            }
+        }
+        #endregion
+
+        #region ExportToExcelCommand
+        private ICommand _ExportToExcelCommand;
+        public ICommand ExportToExcelCommand => _ExportToExcelCommand
+            ??= new RelayCommand(OnExportToExcelCommandExecuted, CanExportToExcelCommandExecute);
+        private bool CanExportToExcelCommandExecute(object p) => true;
+        private void OnExportToExcelCommandExecuted(object p)
+        {
+            if (Components == null || Components.Count == 0) return;
+
+            try
+            {
+                var dialog = new Microsoft.Win32.SaveFileDialog
+                {
+                    Title = "Сохранить спецификацию",
+                    Filter = "Excel (*.xlsx)|*.xlsx",
+                    DefaultExt = ".xlsx",
+                    AddExtension = true,
+                    FileName = MakeSafeFileName($"Спецификация {BaseAssemblyPartNumber} {BaseAssemblyName}") + ".xlsx"
+                };
+
+                var owner = p as Window;
+                var ok = owner != null ? dialog.ShowDialog(owner) : dialog.ShowDialog();
+                if (ok != true) return;
+
+                var articleText = NoArticle ? "Без артикула" : ArticleString;
+
+                AGR_SpecificationExcelExporter.Export(
+                    dialog.FileName, BaseAssemblyName, ConfigName,
+                    BaseAssemblyPartNumber, articleText, Components);
+
+                Process.Start(new ProcessStartInfo(dialog.FileName) { UseShellExecute = true });
+            }
+            catch (IOException ex)
+            {
+                _logger?.LogError(ex, "Ошибка записи Excel-файла спецификации.");
+                MessageBox.Show("Не удалось сохранить файл. Возможно, он открыт в Excel.", "Экспорт в Excel",
+                    MessageBoxButton.OK, MessageBoxImage.Warning);
+            }
+            catch (Exception ex)
+            {
+                _logger?.LogError(ex, "Ошибка при экспорте спецификации в Excel.");
+                MessageBox.Show("Ошибка при экспорте: " + ex.Message, "Экспорт в Excel",
+                    MessageBoxButton.OK, MessageBoxImage.Error);
             }
         }
         #endregion

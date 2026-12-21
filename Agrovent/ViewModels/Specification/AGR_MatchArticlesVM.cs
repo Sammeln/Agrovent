@@ -75,11 +75,11 @@ namespace Agrovent.ViewModels.Specification
     {
         /// <summary>Ссылка на исходный элемент спецификации (тот же объект, что в Components
         /// основного окна). Присвоение AvaArticle здесь напрямую обновит основную таблицу.</summary>
-        public AGR_SpecificationItemVM SpecificationItem { get; }
+        public IAGR_SpecificationRow SpecificationItem { get; }
 
         public ObservableCollection<AGR_ArticleCandidateVM> Candidates { get; } = new ObservableCollection<AGR_ArticleCandidateVM>();
 
-        public AGR_ArticleMatchItemVM(AGR_SpecificationItemVM specItem)
+        public AGR_ArticleMatchItemVM(IAGR_SpecificationRow specItem)
         {
             SpecificationItem = specItem ?? throw new ArgumentNullException(nameof(specItem));
         }
@@ -150,17 +150,17 @@ namespace Agrovent.ViewModels.Specification
     /// ViewModel окна "Подобрать артикулы": по каждому компоненту спецификации без
     /// назначенного AvaArticle ищет в справочнике подходящие варианты (по PartNumber и/или
     /// Name) и позволяет пользователю быстро выбрать нужный вариант для каждого компонента.
-    /// Изменения применяются к исходным AGR_SpecificationItemVM только по нажатию "Сохранить".
+    /// Изменения применяются к исходным IAGR_SpecificationRow только по нажатию "Сохранить".
     /// </summary>
     public class AGR_MatchArticlesVM : BaseViewModel
     {
-        private readonly IEnumerable<AGR_SpecificationItemVM> _sourceComponents;
+        private readonly IEnumerable<IAGR_SpecificationRow> _sourceComponents;
         private readonly IServiceScopeFactory _scopeFactory;
         private readonly ILogger<AGR_MatchArticlesVM> _logger;
 
         #region CTOR
         public AGR_MatchArticlesVM(
-            IEnumerable<AGR_SpecificationItemVM> components,
+            IEnumerable<IAGR_SpecificationRow> components,
             IServiceScopeFactory scopeFactory,
             ILogger<AGR_MatchArticlesVM> logger)
         {
@@ -290,7 +290,7 @@ namespace Agrovent.ViewModels.Specification
 
         /// <summary>Строит строку окна подбора для одного компонента: ищет кандидатов
         /// в справочнике и предвыбирает вариант по умолчанию.</summary>
-        private static AGR_ArticleMatchItemVM BuildMatchItem(AGR_SpecificationItemVM comp, List<AvaArticleModel> allArticles)
+        private static AGR_ArticleMatchItemVM BuildMatchItem(IAGR_SpecificationRow comp, List<AvaArticleModel> allArticles)
         {
             var item = new AGR_ArticleMatchItemVM(comp);
 
@@ -349,10 +349,9 @@ namespace Agrovent.ViewModels.Specification
         private void OnSaveExecuted(object p)
         {
             // Применяем выбранные варианты к исходным элементам спецификации.
-            // AGR_SpecificationItemVM.AvaArticle сам обновит _component.AvaArticle
-            // и вызовет OnPropertyChanged для Article/ArticleName/PartnumberOrArticle,
-            // поэтому основная таблица спецификации обновится автоматически - без
-            // необходимости пересоздавать коллекцию Components.
+            // Сеттер AvaArticle исходной строки обновит связанные данные и вызовет
+            // OnPropertyChanged, поэтому основная таблица обновится автоматически —
+            // без пересоздания коллекции Components.
             foreach (var item in Items)
             {
                 if (item.SelectedCandidate != null)

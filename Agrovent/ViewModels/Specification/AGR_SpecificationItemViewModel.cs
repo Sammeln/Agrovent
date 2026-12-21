@@ -10,7 +10,7 @@ using AgroventInfrastructure.Interfaces.Specification;
 namespace Agrovent.ViewModels.Specification
 {
     [DebuggerDisplay("{" + nameof(Name) + "} - {" + nameof(Quantity) + "}")]
-    public class AGR_SpecificationItemVM : BaseViewModel, IAGR_SpecificationItem
+    public class AGR_SpecificationItemVM : BaseViewModel, IAGR_SpecificationItem, IAGR_SpecificationRow
     {
         private readonly IAGR_BaseComponent _component;
         public IAGR_BaseComponent Component => _component;

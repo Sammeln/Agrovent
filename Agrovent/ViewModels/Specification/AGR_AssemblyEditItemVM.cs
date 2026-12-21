@@ -16,7 +16,7 @@ namespace Agrovent.ViewModels.Specification
     /// Строка состава сборки в режиме редактирования уже сохранённых в БД данных.
     /// В отличие от AGR_SpecificationItemVM не требует живого IAGR_BaseComponent.
     /// </summary>
-    public class AGR_AssemblyEditItemVM : BaseViewModel
+    public class AGR_AssemblyEditItemVM : BaseViewModel, IAGR_SpecificationRow
     {
         private readonly ComponentVersion _entity;
         public ComponentVersion Entity => _entity;

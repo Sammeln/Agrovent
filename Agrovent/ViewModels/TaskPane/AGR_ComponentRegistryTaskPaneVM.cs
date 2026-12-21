@@ -379,7 +379,7 @@ namespace Agrovent.ViewModels.TaskPane
             {
                 if (selectedItem.ComponentType == AGR_ComponentType_e.Assembly)
                 {
-                    var vm = new AGR_AssemblyEditVM(selectedItem, unitOfWork,
+                    var vm = new AGR_AssemblyEditVM(selectedItem, unitOfWork, _scopeFactory,
                         scope.ServiceProvider.GetService<ILogger<AGR_AssemblyEditVM>>());
 
                     var view = new AGR_SpecificationWindow { DataContext = vm, Topmost = true, Title = $"Подробная информация" };
