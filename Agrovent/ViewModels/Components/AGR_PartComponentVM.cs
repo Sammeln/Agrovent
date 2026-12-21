@@ -285,7 +285,7 @@ namespace Agrovent.ViewModels.Components
                     PropertiesCollection = new AGR_SheetPartPropertiesCollection(SwDocument);
                     break;
                 case AGR_ComponentType_e.Purchased:
-                    PropertiesCollection?.Properties.Clear();
+                    PropertiesCollection = new AGR_BasePropertiesCollection(SwDocument);
                     break;
                 case AGR_ComponentType_e.NA:
                     PropertiesCollection = new AGR_BasePropertiesCollection(SwDocument);

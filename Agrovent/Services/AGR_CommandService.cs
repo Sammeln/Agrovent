@@ -11,6 +11,7 @@ using Agrovent.ViewModels.Base;
 using Agrovent.ViewModels.Components;
 using Agrovent.ViewModels.PackNGo;
 using Agrovent.ViewModels.Specification; // Для AGR_SpecificationViewModel
+using Agrovent.ViewModels.TaskPane;
 using Agrovent.ViewModels.Windows;
 using Agrovent.Views.Windows;
 using AgroventInfrastructure.Enums;
@@ -1029,8 +1030,11 @@ namespace Agrovent.Services
                     cached.EditState = AGR_EditState_e.EditingByMe;
                     cached.EditLockedBy = null;
                     cached.HasMyLocks = true;
+                    cached.RefreshDbState();
                 }
                 root.HasMyLocks = true;
+                root.RefreshDbState();
+                await RefreshAssemblyRowsAsync(root);
             }
 
             _logger.LogInformation($"Редактирование: взято {takenIds.Count} компонентов ({string.Join(", ", newItems.Select(n => n.PartNumber))}).");
@@ -1093,8 +1097,11 @@ namespace Agrovent.Services
                 }
                 if (cached.HasMyLocks && cached.ComponentType == AGR_ComponentType_e.Assembly)
                     await _editLocks.RefreshEditStateAsync(cached);
+                cached.RefreshDbState();
             }
             await _editLocks.RefreshEditStateAsync(root);
+            root.RefreshDbState();
+            await RefreshAssemblyRowsAsync(root);
 
             _logger.LogInformation($"Отмена редактирования: снято {released.Count} замков.");
             return true;
@@ -1243,6 +1250,23 @@ namespace Agrovent.Services
                 Xarial.XCad.Base.Enums.MessageBoxIcon_e.Warning,
                 Xarial.XCad.Base.Enums.MessageBoxButtons_e.Ok);
             return null;
+        }
+
+        private async Task RefreshAssemblyRowsAsync(IAGR_BaseComponent root)
+        {
+            if (root is not AGR_AssemblyComponentVM assembly) return;
+
+            try
+            {
+                var taskPane = _serviceProvider.GetService<AGR_TaskPaneViewModel>();
+                if (taskPane != null)
+                    await taskPane.RefreshAssemblyComponentsAsync(assembly);
+            }
+            catch (Exception ex)
+            {
+                // Замки уже изменены; ошибка обновления отображения не отменяет саму операцию.
+                _logger.LogError(ex, "Не удалось обновить статусы строк сборки после изменения замков.");
+            }
         }
 
         private IEnumerable<IAGR_BaseComponent> GetCachedViewModels() => _viewModelCache.ViewModelsDictonary.Values

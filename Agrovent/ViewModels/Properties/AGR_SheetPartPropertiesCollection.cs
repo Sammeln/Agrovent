@@ -203,15 +203,15 @@ namespace Agrovent.ViewModels.Properties
         {
             InitProperties();
             UpdateProperties();
-            if (!string.IsNullOrEmpty(SheetMetall_Length.Value.ToString())) Properties.Add(SheetMetall_Length);
-            if (!string.IsNullOrEmpty(SheetMetall_Width.Value.ToString())) Properties.Add(SheetMetall_Width);
-            if (!string.IsNullOrEmpty(SheetMetall_Thickness.Value.ToString())) Properties.Add(SheetMetall_Thickness);
-            if (!string.IsNullOrEmpty(SheetMetall_SurfaceArea.Value.ToString())) Properties.Add(SheetMetall_SurfaceArea);
-            if (!string.IsNullOrEmpty(SheetMetall_Bends.Value.ToString())) Properties.Add(SheetMetall_Bends);
-            if (!string.IsNullOrEmpty(SheetMetall_Holes.Value.ToString())) Properties.Add(SheetMetall_Holes);
-            if (!string.IsNullOrEmpty(SheetMetall_PlateArea.Value.ToString())) Properties.Add(SheetMetall_PlateArea);
-            if (!string.IsNullOrEmpty(SheetMetall_OuterContour.Value.ToString())) Properties.Add(SheetMetall_OuterContour);
-            if (!string.IsNullOrEmpty(SheetMetall_InnerContour.Value.ToString())) Properties.Add(SheetMetall_InnerContour);
+            Properties.Add(SheetMetall_Length);
+            Properties.Add(SheetMetall_Width);
+            Properties.Add(SheetMetall_Thickness);
+            Properties.Add(SheetMetall_SurfaceArea);
+            Properties.Add(SheetMetall_Bends);
+            Properties.Add(SheetMetall_Holes);
+            Properties.Add(SheetMetall_PlateArea);
+            Properties.Add(SheetMetall_OuterContour);
+            Properties.Add(SheetMetall_InnerContour);
         }
     }
 }

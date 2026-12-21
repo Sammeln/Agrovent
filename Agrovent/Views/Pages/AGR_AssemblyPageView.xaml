@@ -31,6 +31,7 @@
 
             <AGR_converter:AGR_ComponentTypeToVisibility x:Key="ComponentTypeToVisibilityConverter"/>
             <AGR_converter:AGR_ComponentDBStateConverter x:Key="ComponentDBStateConverter"/>
+            <AGR_converter:AGR_ComponentDbStateImageConverter x:Key="DbStateImageConverter"/>
             <AGR_converter:AGR_AvaTypeConverter x:Key="AvaTypeConverter"/>
             <BooleanToVisibilityConverter x:Key="BoolToVisibilityConverter"/>
 
@@ -43,6 +44,10 @@
         <TabItem Header="Данные">
             <ScrollViewer Height="790">
                 <StackPanel Margin="16" Orientation="Vertical">
+                    <Button Content="Информация" Command="{Binding ShowDetailsCommand}"
+                            HorizontalAlignment="Right" Padding="8 3" Margin="0 0 0 8"
+                            Visibility="{Binding IsSavedInDatabase, Converter={StaticResource BoolToVisibilityConverter}}"/>
+
                     <!-- Секция: Основная информация -->
                     <Expander Style="{StaticResource CardStyleExpander}" IsExpanded="True">
                         <Expander.Header>
@@ -50,24 +55,15 @@
                         </Expander.Header>
                         <StackPanel Orientation="Vertical">
                             <!-- Секция: Статус в базе данных -->
-                            <StackPanel Orientation="Horizontal" Visibility="{Binding IsInDatabase, Converter={StaticResource ComponentDBStateConverter}, ConverterParameter=SavedInDataBase }"
-                                        Margin="0 0 0 5">
-                                <TextBlock Text="✓ Компонент сохранён в базе данных" 
-                                Style="{StaticResource SectionHeaderStyle}"
-                                Foreground="Green" />
-                                <Button Margin="5 0" Padding="2.5" Content="Информация" Command="{Binding ShowDetailsCommand}" VerticalAlignment="Top"/>
-                            </StackPanel>
-                            <!-- Секция: Статус в базе данных -->
-                            <TextBlock Text="! Компонент не сохранён в базе данных" 
-                           Style="{StaticResource SectionHeaderStyle}"
-                           Foreground="Orange"
-                           Visibility="{Binding IsInDatabase, Converter={StaticResource ComponentDBStateConverter}, ConverterParameter=NotSavedInDB}"/>
-
-                            <!-- Секция: Статус в базе данных -->
                             <TextBlock Text="! Компонент используется в нескольких изделиях!" 
                            Style="{StaticResource SectionHeaderStyle}"
                            Foreground="IndianRed"
                            Visibility="{Binding CanUserEdit, Converter={StaticResource BoolToVisibilityConverter}}"/>
+
+                            <TextBlock Text="! Компонент редактируется у другого пользователя"
+                           Style="{StaticResource SectionHeaderStyle}"
+                           Foreground="IndianRed"
+                           Visibility="{Binding IsEditedByOther, Converter={StaticResource BoolToVisibilityConverter}}"/>
                             <!-- Наименование -->
                             <DockPanel Style="{StaticResource PropertyGroupStyle}">
                                 <TextBlock Text="Наименование:" Style="{StaticResource PropertyLabelStyle}"/>
@@ -104,6 +100,11 @@
                                                 <i:InvokeCommandAction Command="{Binding SelectAvaArticleCommand}"/>
                                             </i:EventTrigger>
                                         </i:Interaction.Triggers>
+                                            <TextBox.ContextMenu>
+                                                <ContextMenu>
+                                                    <MenuItem Header="Очистить" Command="{Binding ClearAvaArticleCommand}"/>
+                                                </ContextMenu>
+                                            </TextBox.ContextMenu>
                                         </TextBox>
                                         <Button Grid.Column="1" Content=". . ." Command="{Binding SelectAvaArticleCommand}"/>
                                     </Grid>
@@ -124,11 +125,17 @@
                                 </TextBox>
                             </DockPanel>
 
-                            <!-- Версия -->
-                            <DockPanel Style="{StaticResource PropertyGroupStyle}" Visibility="{Binding ComponentType,Converter={StaticResource ComponentTypeToVisibilityConverter}, ConverterParameter=False}">
+                            <!-- Версия и состояние файла -->
+                            <DockPanel Style="{StaticResource PropertyGroupStyle}">
                                 <TextBlock Text="Версия:" Style="{StaticResource PropertyLabelStyle}"/>
-                                <TextBox Text="{Binding Version, UpdateSourceTrigger=PropertyChanged}"
-                                 Style="{StaticResource ReadOnlyTextBox}"/>
+                                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                    <Image Source="{Binding DbState, Converter={StaticResource DbStateImageConverter}}"
+                                           Width="20" Height="20" Margin="0 0 4 0" VerticalAlignment="Center"/>
+                                    <Image Source="/Agrovent;component/Resources/DbStateImages/onEditIcon.png"
+                                           Width="20" Height="20" Margin="0 0 6 0" VerticalAlignment="Center"
+                                           Visibility="{Binding IsOnEdit, Converter={StaticResource BoolToVisibilityConverter}}"/>
+                                    <TextBlock Text="{Binding VersionDisplay}" Style="{StaticResource ReadOnlyValueStyle}"/>
+                                </StackPanel>
                             </DockPanel>
                         </StackPanel>
                     </Expander>
@@ -149,6 +156,20 @@
                                   MaxHeight="300">
                                 <DataGrid.Columns>
 
+                                    <DataGridTemplateColumn Header="Статус" Width="0.7*" SortMemberPath="DbState">
+                                        <DataGridTemplateColumn.CellTemplate>
+                                            <DataTemplate>
+                                                <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center">
+                                                    <Image Source="{Binding DbState, Converter={StaticResource DbStateImageConverter}}"
+                                                           Width="20" Height="20" Margin="0 0 3 0"/>
+                                                    <Image Source="/Agrovent;component/Resources/DbStateImages/onEditIcon.png"
+                                                           Width="20" Height="20"
+                                                           Visibility="{Binding IsOnEdit, Converter={StaticResource BoolToVisibilityConverter}}"/>
+                                                </StackPanel>
+                                            </DataTemplate>
+                                        </DataGridTemplateColumn.CellTemplate>
+                                    </DataGridTemplateColumn>
+
                                     <DataGridTemplateColumn Header="Название" Width="4*" SortMemberPath="Name">
                                         <DataGridTemplateColumn.CellTemplate>
                                             <DataTemplate>
@@ -159,10 +180,10 @@
                                         </DataGridTemplateColumn.CellTemplate>
                                     </DataGridTemplateColumn>
 
-                                    <DataGridTemplateColumn Header="PartNumber" Width="1.2*" SortMemberPath="PartNumber">
+                                    <DataGridTemplateColumn Header="PartNumber/Артикул" Width="1.2*" SortMemberPath="PartNumberOrArticle">
                                         <DataGridTemplateColumn.CellTemplate>
                                             <DataTemplate>
-                                                <TextBox Style="{StaticResource DG_ReadOnlyTextBox}" Text="{Binding PartNumber, Mode=OneWay}"/>
+                                                <TextBox Style="{StaticResource DG_ReadOnlyTextBox}" Text="{Binding PartNumberOrArticle, Mode=OneWay}"/>
                                             </DataTemplate>
                                         </DataGridTemplateColumn.CellTemplate>
                                     </DataGridTemplateColumn>
@@ -179,11 +200,9 @@
                         </StackPanel>
                     </Expander>
 
-                    <!-- Секция: Покраска -->
-                    <Expander  Style="{StaticResource CardStyleExpander}" IsExpanded="True" 
-                        Visibility="{Binding ComponentType,
-                        NotifyOnSourceUpdated=True,
-                       NotifyOnTargetUpdated=True, Converter={StaticResource ComponentTypeToVisibilityConverter}, ConverterParameter=False}">
+                    <!-- Секция: Покраска (не для Товара, Прочего, Постоянной части и Не закупать) -->
+                    <Expander Style="{StaticResource CardStyleExpander}" IsExpanded="True"
+                        Visibility="{Binding ShowMaterialAndPaint, Converter={StaticResource BoolToVisibilityConverter}}">
                         <Expander.Header>
                             <TextBlock Text="Покраска" Style="{StaticResource SectionHeaderStyle}"/>
                         </Expander.Header>
@@ -220,8 +239,7 @@
                     </Expander>
 
                     <!-- Секция: Пользовательские свойства -->
-                    <Expander Style="{StaticResource CardStyleExpander}" IsExpanded="False" Visibility="{Binding ComponentType,NotifyOnSourceUpdated=True, 
-                                NotifyOnTargetUpdated=True, Converter={StaticResource ComponentTypeToVisibilityConverter}, ConverterParameter=False}">
+                    <Expander Style="{StaticResource CardStyleExpander}" IsExpanded="False">
                         <Expander.Header>
                             <TextBlock Text="Свойства" Style="{StaticResource SectionHeaderStyle}"/>
                         </Expander.Header>

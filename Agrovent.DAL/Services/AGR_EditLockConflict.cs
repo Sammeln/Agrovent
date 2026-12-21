@@ -28,6 +28,9 @@
         public int ComponentId { get; set; }
         public string PartNumber { get; set; } = "";
         public int Version { get; set; }
+        public string? LatestGeometryFingerprint { get; set; }
+        public int? Article { get; set; }
+        public AGR_AvaType_e AvaType { get; set; }
         public AGR_EditState_e State { get; set; }
         public string? LockedBy { get; set; }
         public DateTime? LockedAt { get; set; }
@@ -47,6 +50,11 @@
         /// <summary>Пакетно: по PartNumber возвращает Id, последнюю версию и замок.
         /// Отсутствующих в БД в словаре нет.</summary>
         Task<Dictionary<string, AGR_EditComponentInfo>> GetEditInfoAsync(IEnumerable<string> partNumbers);
+
+        /// <summary>Пакетно загружает последние версии, отпечатки и замки для таблицы TaskPane.
+        /// Покупные без PartNumber ищутся по артикулу ERP.</summary>
+        Task<IReadOnlyList<AGR_EditComponentInfo>> GetComponentDisplayInfoAsync(
+            IEnumerable<string> partNumbers, IEnumerable<int> purchasedArticles);
 
         Task<int> GetCurrentUserIdAsync();
 
@@ -280,6 +288,78 @@
                     info.LockedAt = l.CreatedAt;
                 }
                 result[c.PartNumber] = info;
+            }
+            return result;
+        }
+
+        public async Task<IReadOnlyList<AGR_EditComponentInfo>> GetComponentDisplayInfoAsync(
+            IEnumerable<string> partNumbers, IEnumerable<int> purchasedArticles)
+        {
+            var pns = partNumbers
+                .Where(p => !string.IsNullOrWhiteSpace(p))
+                .Distinct()
+                .ToList();
+            var articles = purchasedArticles.Distinct().ToList();
+            if (pns.Count == 0 && articles.Count == 0)
+                return Array.Empty<AGR_EditComponentInfo>();
+
+            var userId = await GetCurrentUserIdAsync();
+
+            using var scope = _scopeFactory.CreateScope();
+            var db = scope.ServiceProvider.GetRequiredService<DataContext>();
+
+            var components = await db.Components
+                .AsNoTracking()
+                .Where(c => pns.Contains(c.PartNumber)
+                    || c.Versions.Any(v => v.AvaType == AGR_AvaType_e.Purchased
+                        && v.AvaArticleArticle.HasValue
+                        && articles.Contains(v.AvaArticleArticle.Value)))
+                .Select(c => new
+                {
+                    c.Id,
+                    c.PartNumber,
+                    Latest = c.Versions
+                        .OrderByDescending(v => v.Version)
+                        .Select(v => new
+                        {
+                            v.Version,
+                            v.GeometryFingerprint,
+                            v.AvaArticleArticle,
+                            v.AvaType
+                        })
+                        .FirstOrDefault()
+                })
+                .ToListAsync();
+
+            var ids = components.Select(c => c.Id).ToList();
+            var locks = await db.ComponentEditLocks
+                .AsNoTracking()
+                .Where(l => ids.Contains(l.ComponentId))
+                .Select(l => new { l.ComponentId, l.UserId, Name = l.User.LastName + " " + l.User.FirstName, l.CreatedAt })
+                .ToDictionaryAsync(l => l.ComponentId);
+
+            var result = new List<AGR_EditComponentInfo>();
+            foreach (var c in components)
+            {
+                if (c.Latest == null) continue;
+
+                var info = new AGR_EditComponentInfo
+                {
+                    ComponentId = c.Id,
+                    PartNumber = c.PartNumber,
+                    Version = c.Latest.Version,
+                    LatestGeometryFingerprint = c.Latest.GeometryFingerprint,
+                    Article = c.Latest.AvaArticleArticle,
+                    AvaType = c.Latest.AvaType,
+                    State = AGR_EditState_e.Free
+                };
+                if (locks.TryGetValue(c.Id, out var l))
+                {
+                    info.State = l.UserId == userId ? AGR_EditState_e.EditingByMe : AGR_EditState_e.EditingByOther;
+                    info.LockedBy = l.Name;
+                    info.LockedAt = l.CreatedAt;
+                }
+                result.Add(info);
             }
             return result;
         }

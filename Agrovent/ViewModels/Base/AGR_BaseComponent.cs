@@ -1,5 +1,7 @@
 ﻿using System.IO;
 using Agrovent.Infrastructure.Extensions;
+using Agrovent.Infrastructure.Helpers;
+using AgroventInfrastructure.Helpers;
 using Agrovent.ViewModels.Properties;
 using Xarial.XCad.SolidWorks.Data;
 using Xarial.XCad.SolidWorks.Documents;
@@ -71,6 +73,8 @@ namespace Agrovent.ViewModels.Base
         private string _partNumber = "";
         private string _article = "";
         private int _version;
+        private int _maxVersion;
+        private AGR_ComponentDbState_e _dbState = AGR_ComponentDbState_e.Local;
         private Guid? _storageGuid;
         private AGR_AvaType_e _avaType = AGR_AvaType_e.Component;
         private AGR_ComponentType_e _componentType = AGR_ComponentType_e.NA;
@@ -160,8 +164,10 @@ namespace Agrovent.ViewModels.Base
             OnPropertyChanged(nameof(PartNumber));
             OnPropertyChanged(nameof(Article));
             OnPropertyChanged(nameof(Version));
+            OnPropertyChanged(nameof(VersionDisplay));
             OnPropertyChanged(nameof(StorageGuid));
             OnPropertyChanged(nameof(AvaType));
+            OnPropertyChanged(nameof(ShowMaterialAndPaint));
             OnPropertyChanged(nameof(ComponentType));
             OnPropertyChanged(nameof(IsPurchased));
         }
@@ -282,10 +288,42 @@ namespace Agrovent.ViewModels.Base
             get => _version;
             set
             {
-                _version = value;
-                OnPropertyChanged(nameof(Version));
+                if (Set(ref _version, value))
+                    OnPropertyChanged(nameof(VersionDisplay));
             }
         }
+
+        public int MaxVersion
+        {
+            get => _maxVersion;
+            set
+            {
+                if (Set(ref _maxVersion, value))
+                    OnPropertyChanged(nameof(VersionDisplay));
+            }
+        }
+
+        public string VersionDisplay => IsInDatabase == AGR_ComponentDatabaseState_e.SavedInDataBase && MaxVersion > 0
+            ? $"{Version}/{MaxVersion}"
+            : "0";
+
+        public AGR_ComponentDbState_e DbState
+        {
+            get => _dbState;
+            private set => Set(ref _dbState, value);
+        }
+
+        public bool IsSavedInDatabase => IsInDatabase == AGR_ComponentDatabaseState_e.SavedInDataBase;
+
+        public bool IsOnEdit => EditState == AGR_EditState_e.EditingByMe
+            || EditState == AGR_EditState_e.EditingByOther;
+
+        public bool IsEditedByOther => EditState == AGR_EditState_e.EditingByOther;
+
+        public bool ShowMaterialAndPaint => AvaType != AGR_AvaType_e.Purchased
+            && AvaType != AGR_AvaType_e.NA
+            && AvaType != AGR_AvaType_e.VirtualComponent
+            && AvaType != AGR_AvaType_e.DontBuy;
 
         // Из маркера файла или из БД (загрузка панели, сохранение); в свойства файла не пишется
         public Guid? StorageGuid
@@ -326,11 +364,8 @@ namespace Agrovent.ViewModels.Base
             set
             {
                 Set(ref _AvaArticle, value);
-                if (value != null)
-                {
-                    Article = value.Article.ToString();
-                    OnPropertyChanged(nameof(Article));
-                }
+                // null означает полное удаление связи с артикулом, включая текст и свойство файла.
+                Article = value?.Article.ToString() ?? "";
             }
         }
         #endregion
@@ -349,7 +384,14 @@ namespace Agrovent.ViewModels.Base
         public AGR_ComponentDatabaseState_e IsInDatabase
         {
             get => _isInDatabase;
-            set => Set(ref _isInDatabase, value);
+            set
+            {
+                if (Set(ref _isInDatabase, value))
+                {
+                    OnPropertyChanged(nameof(IsSavedInDatabase));
+                    OnPropertyChanged(nameof(VersionDisplay));
+                }
+            }
         }
 
         #endregion
@@ -359,7 +401,14 @@ namespace Agrovent.ViewModels.Base
         public AGR_EditState_e EditState
         {
             get => _EditState;
-            set => Set(ref _EditState, value);
+            set
+            {
+                if (Set(ref _EditState, value))
+                {
+                    OnPropertyChanged(nameof(IsOnEdit));
+                    OnPropertyChanged(nameof(IsEditedByOther));
+                }
+            }
         }
         #endregion
 
@@ -421,7 +470,7 @@ namespace Agrovent.ViewModels.Base
                     //PropertiesCollection.UpdateProperties();
                     break;
                     case AGR_ComponentType_e.Purchased:
-                    PropertiesCollection?.Properties.Clear();
+                    PropertiesCollection = new AGR_BasePropertiesCollection(mDocument);
                     break;
                     case AGR_ComponentType_e.NA:
                     PropertiesCollection = new AGR_BasePropertiesCollection(mDocument);
@@ -453,6 +502,7 @@ namespace Agrovent.ViewModels.Base
 
                 ComponentType = newComponentType;
                 OnPropertyChanged(nameof(AvaType));
+                OnPropertyChanged(nameof(ShowMaterialAndPaint));
             }
         }
 
@@ -480,6 +530,40 @@ namespace Agrovent.ViewModels.Base
         #endregion
 
         #region METHODS
+
+        public void RefreshDbState()
+        {
+            string? currentFingerprint = null;
+            var savedFingerprint = ComponentVersion?.GeometryFingerprint;
+
+            // До миграции сохранённого отпечатка может не быть — тогда статус определяется версией.
+            // Для своего замка и устаревшей версии дорогой расчёт отпечатка не нужен.
+            if (IsSavedInDatabase
+                && EditState != AGR_EditState_e.EditingByMe
+                && Version == MaxVersion
+                && !string.IsNullOrWhiteSpace(savedFingerprint)
+                && mDocument != null
+                && mDocument.IsAlive)
+            {
+                try
+                {
+                    currentFingerprint = AGR_GeometryFingerprint.Compute(mDocument, out _);
+                }
+                catch (Exception ex)
+                {
+                    AGR_ServiceContainer.GetService<ILogger<AGR_BaseComponent>>()?
+                        .LogWarning(ex, "Не удалось вычислить отпечаток {PartNumber}; статус определён по версии", PartNumber);
+                }
+            }
+
+            DbState = AGR_ComponentDbStateResolver.Resolve(
+                IsSavedInDatabase,
+                Version,
+                MaxVersion,
+                EditState,
+                currentFingerprint,
+                savedFingerprint);
+        }
 
         protected virtual byte[]? ComputePreviewImageBytes()
         {
@@ -561,6 +645,17 @@ namespace Agrovent.ViewModels.Base
             {
                 // сюда стоит добавить логгер, например через AGR_ServiceContainer.GetService<ILogger<AGR_BaseComponent>>()
             }
+        }
+        #endregion
+
+        #region ClearAvaArticleCommand
+        private ICommand _ClearAvaArticleCommand;
+        public ICommand ClearAvaArticleCommand => _ClearAvaArticleCommand
+            ??= new RelayCommand(OnClearAvaArticleCommandExecuted, CanClearAvaArticleCommandExecute);
+        private bool CanClearAvaArticleCommandExecute(object p) => AvaArticle != null || !string.IsNullOrEmpty(Article);
+        private void OnClearAvaArticleCommandExecuted(object p)
+        {
+            AvaArticle = null;
         }
         #endregion
 

@@ -5,6 +5,7 @@ using Agrovent.DAL.Services.Repositories;
 using Agrovent.Services;
 using Agrovent.ViewModels.Base;
 using Agrovent.ViewModels.Components;
+using Agrovent.ViewModels.Specification;
 using AgroventInfrastructure.Enums;
 using AgroventInfrastructure.Interfaces;
 using AgroventInfrastructure.Interfaces.Components.Base;
@@ -174,8 +175,8 @@ namespace Agrovent.ViewModels.TaskPane
                     }
                     else
                     {
-                        // Если партнамбер очистился, просто помечаем как несохраненный
-                        component.IsInDatabase = AGR_ComponentDatabaseState_e.NotSavedInDB;
+                        // Если партнамбер очистился, компонент считается несохранённым.
+                        SetNotSavedState(component);
                     }
 
                     // Обновляем ActiveView, если это текущий активный компонент, 
@@ -296,6 +297,7 @@ namespace Agrovent.ViewModels.TaskPane
                     //}, cancellationToken);
                     //assemblyComponentVM.GetChildComponents();
                     assemblyComponentVM.GetSimpleTopComponentsList();
+                    await LoadSimpleComponentsDataAsync(assemblyComponentVM.SimpleTopComponents);
                 }
 
                 cancellationToken.ThrowIfCancellationRequested();
@@ -314,7 +316,7 @@ namespace Agrovent.ViewModels.TaskPane
                     else
                     {
                         // Нет «Обозначения»: в БД компонента нет (поиск по хешу убран, поиск покупных - этап 6.5)
-                        viewModel.IsInDatabase = AGR_ComponentDatabaseState_e.NotSavedInDB;
+                        SetNotSavedState(viewModel);
                     }
                 }
 
@@ -360,6 +362,7 @@ namespace Agrovent.ViewModels.TaskPane
                     _logger.LogDebug($"Loaded version {latestVersion.Version} for {partNumber}");
 
                     component.ComponentVersion = latestVersion;
+                    component.MaxVersion = latestVersion.Version;
                     // Версия и GUID - из маркера файла; без маркера (файлы до миграции) - последняя версия из БД.
                     // TODO этап 5: загружать версию из маркера, а не последнюю (ComponentVersion = latestVersion).
                     var dbGuid = latestVersion.Component?.StorageGuid;
@@ -398,13 +401,12 @@ namespace Agrovent.ViewModels.TaskPane
                         AGR_ComponentRegistryItemVM componentSpec = new AGR_ComponentRegistryItemVM(item);
                         component.ParentAssemblies.Add(componentSpec);
                     }
+
+                    component.RefreshDbState();
                 }
                 else
                 {
-                    component.IsInDatabase = AGR_ComponentDatabaseState_e.NotSavedInDB;
-                    component.EditState = AGR_EditState_e.Unknown;
-                    component.HasMyLocks = false;
-
+                    SetNotSavedState(component);
                     _logger.LogDebug($"Component {partNumber} not found in database");
                 }
             }
@@ -412,6 +414,74 @@ namespace Agrovent.ViewModels.TaskPane
             {
                 _logger.LogError(ex, $"Error loading component data from database for {component?.PartNumber}");
             }
+        }
+
+        public async Task RefreshAssemblyComponentsAsync(AGR_AssemblyComponentVM assembly)
+        {
+            if (assembly == null) return;
+            await LoadSimpleComponentsDataAsync(assembly.SimpleTopComponents);
+        }
+
+        private async Task LoadSimpleComponentsDataAsync(IEnumerable<AGR_SimpleSpecificationComponent>? components)
+        {
+            var rows = components?.ToList();
+            if (rows == null || rows.Count == 0) return;
+
+            var purchasedArticles = new List<int>();
+            foreach (var row in rows)
+            {
+                if (row.AvaType == AGR_AvaType_e.Purchased
+                    && int.TryParse(row.Article, out var article))
+                {
+                    purchasedArticles.Add(article);
+                }
+            }
+
+            var infos = await _editLocks.GetComponentDisplayInfoAsync(
+                rows.Select(r => r.PartNumber), purchasedArticles);
+
+            var byPartNumber = infos
+                .Where(i => !string.IsNullOrWhiteSpace(i.PartNumber))
+                .GroupBy(i => i.PartNumber)
+                .ToDictionary(g => g.Key, g => g.First(), StringComparer.Ordinal);
+
+            // Артикул покупного уникален после слияния дублей. До слияния берём компонент
+            // с наибольшей последней версией, чтобы отображение было детерминированным.
+            var byArticle = new Dictionary<int, AGR_EditComponentInfo>();
+            foreach (var info in infos
+                .Where(i => i.AvaType == AGR_AvaType_e.Purchased && i.Article.HasValue)
+                .OrderByDescending(i => i.Version)
+                .ThenBy(i => i.ComponentId))
+            {
+                byArticle.TryAdd(info.Article!.Value, info);
+            }
+
+            foreach (var row in rows)
+            {
+                AGR_EditComponentInfo? info = null;
+                if (!string.IsNullOrWhiteSpace(row.PartNumber))
+                    byPartNumber.TryGetValue(row.PartNumber, out info);
+
+                if (info == null
+                    && row.AvaType == AGR_AvaType_e.Purchased
+                    && int.TryParse(row.Article, out var article))
+                {
+                    byArticle.TryGetValue(article, out info);
+                }
+
+                row.SetDbInfo(info);
+            }
+        }
+
+        private static void SetNotSavedState(IAGR_BaseComponent component)
+        {
+            component.IsInDatabase = AGR_ComponentDatabaseState_e.NotSavedInDB;
+            component.ComponentVersion = null;
+            component.MaxVersion = 0;
+            component.EditState = AGR_EditState_e.Unknown;
+            component.EditLockedBy = null;
+            component.HasMyLocks = false;
+            component.RefreshDbState();
         }
 
 
@@ -450,6 +520,7 @@ namespace Agrovent.ViewModels.TaskPane
                     if (viewModel is AGR_AssemblyComponentVM assemblyComponentVM)
                     {
                         assemblyComponentVM.GetSimpleTopComponentsList();
+                        await LoadSimpleComponentsDataAsync(assemblyComponentVM.SimpleTopComponents);
                         // 🔥 Выносим обход в фон
                         //await Task.Run(() => assemblyComponentVM.GetChildComponents());
                     }

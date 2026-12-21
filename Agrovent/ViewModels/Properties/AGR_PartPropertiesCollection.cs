@@ -58,8 +58,8 @@ namespace Agrovent.ViewModels.Properties
         public AGR_PartPropertiesCollection(ISwDocument3D document3D) : base(document3D)
         {
             InitProperties();
-            if (!string.IsNullOrEmpty(Length.Value.ToString())) Properties.Add(Length);
-            if (!string.IsNullOrEmpty(Width.Value.ToString())) Properties.Add(Width);
+            Properties.Add(Length);
+            Properties.Add(Width);
         }
     }
 

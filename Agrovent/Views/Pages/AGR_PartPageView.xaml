@@ -30,6 +30,7 @@
 
             <AGR_converter:AGR_AvaTypeConverter x:Key="AvaTypeConverter"/>
             <AGR_converter:AGR_ComponentDBStateConverter x:Key="ComponentDBStateConverter"/>
+            <AGR_converter:AGR_ComponentDbStateImageConverter x:Key="DbStateImageConverter"/>
             <BooleanToVisibilityConverter x:Key="BoolToVisibilityConverter"/>
             <AGR_converter:AGR_InverseBooleanConverter x:Key="InverseBool"/>
 
@@ -43,6 +44,10 @@
             <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
                 <StackPanel Margin="16" Orientation="Vertical">
 
+                    <Button Content="Информация" Command="{Binding ShowDetailsCommand}"
+                            HorizontalAlignment="Right" Padding="8 3" Margin="0 0 0 8"
+                            Visibility="{Binding IsSavedInDatabase, Converter={StaticResource BoolToVisibilityConverter}}"/>
+
                     <!-- Секция: Основная информация -->
                     <Expander Style="{StaticResource CardStyleExpander}" IsExpanded="True">
                         <Expander.Header>
@@ -52,25 +57,15 @@
                         <StackPanel Orientation="Vertical">
 
                             <!-- Секция: Статус в базе данных -->
-                            <StackPanel Orientation="Horizontal" Visibility="{Binding IsInDatabase, Converter={StaticResource ComponentDBStateConverter}, ConverterParameter=SavedInDataBase }"
-                                        Margin="0 0 0 5">
-                                <TextBlock Text="✓ Компонент сохранён в базе данных" 
-                                Style="{StaticResource SectionHeaderStyle}"
-                                Foreground="Green" />
-                                <Button Margin="5 0" Padding="2.5" Content="Информация" Command="{Binding ShowDetailsCommand}" VerticalAlignment="Top"/>
-                            </StackPanel>
-
-                            <!-- Секция: Статус в базе данных -->
-                            <TextBlock Text="! Компонент не сохранён в базе данных" 
-                                Style="{StaticResource SectionHeaderStyle}"
-                                Foreground="Orange"
-                                Visibility="{Binding IsInDatabase, Converter={StaticResource ComponentDBStateConverter}, ConverterParameter=NotSavedInDB}"/>
-
-                            <!-- Секция: Статус в базе данных -->
                             <TextBlock Text="! Компонент используется в нескольких изделиях!" 
                                 Style="{StaticResource SectionHeaderStyle}"
                                 Foreground="IndianRed"
                                 Visibility="{Binding CanUserEdit, Converter={StaticResource BoolToVisibilityConverter}}"/>
+
+                            <TextBlock Text="! Компонент редактируется у другого пользователя"
+                                Style="{StaticResource SectionHeaderStyle}"
+                                Foreground="IndianRed"
+                                Visibility="{Binding IsEditedByOther, Converter={StaticResource BoolToVisibilityConverter}}"/>
 
                             <!-- Наименование -->
                             <DockPanel Style="{StaticResource PropertyGroupStyle}">
@@ -108,6 +103,11 @@
                                                     <i:InvokeCommandAction Command="{Binding SelectAvaArticleCommand}"/>
                                                 </i:EventTrigger>
                                             </i:Interaction.Triggers>
+                                            <TextBox.ContextMenu>
+                                                <ContextMenu>
+                                                    <MenuItem Header="Очистить" Command="{Binding ClearAvaArticleCommand}"/>
+                                                </ContextMenu>
+                                            </TextBox.ContextMenu>
                                         </TextBox>
                                         <Button Grid.Column="1" Content=". . ." Command="{Binding SelectAvaArticleCommand}"/>
                                     </Grid>
@@ -128,21 +128,25 @@
                                 </TextBox>
                             </DockPanel>
 
-                            <!-- Версия -->
-                            <DockPanel Style="{StaticResource PropertyGroupStyle}" 
-                                Visibility="{Binding ComponentType, Converter={StaticResource ComponentTypeToVisibilityConverter}, ConverterParameter=False}">
+                            <!-- Версия и состояние файла -->
+                            <DockPanel Style="{StaticResource PropertyGroupStyle}">
                                 <TextBlock Text="Версия:" Style="{StaticResource PropertyLabelStyle}"/>
-                                <TextBlock Text="{Binding Version, UpdateSourceTrigger=PropertyChanged}"
-                                 Style="{StaticResource ReadOnlyValueStyle}"/>
+                                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                    <Image Source="{Binding DbState, Converter={StaticResource DbStateImageConverter}}"
+                                           Width="20" Height="20" Margin="0 0 4 0" VerticalAlignment="Center"/>
+                                    <Image Source="/Agrovent;component/Resources/DbStateImages/onEditIcon.png"
+                                           Width="20" Height="20" Margin="0 0 6 0" VerticalAlignment="Center"
+                                           Visibility="{Binding IsOnEdit, Converter={StaticResource BoolToVisibilityConverter}}"/>
+                                    <TextBlock Text="{Binding VersionDisplay}" Style="{StaticResource ReadOnlyValueStyle}"/>
+                                </StackPanel>
                             </DockPanel>
 
                         </StackPanel>
                     </Expander>
 
-                    <!-- Секция: Материал (только для не-purchased) -->
-                    <Expander  Style="{StaticResource CardStyleExpander}" IsExpanded="True" 
-                        Visibility="{Binding ComponentType,NotifyOnSourceUpdated=True, 
-                        NotifyOnTargetUpdated=True, Converter={StaticResource ComponentTypeToVisibilityConverter}, ConverterParameter=False}">
+                    <!-- Секция: Материал и покраска (не для Товара, Прочего, Постоянной части и Не закупать) -->
+                    <Expander Style="{StaticResource CardStyleExpander}" IsExpanded="True"
+                        Visibility="{Binding ShowMaterialAndPaint, Converter={StaticResource BoolToVisibilityConverter}}">
                         <Expander.Header>
                             <TextBlock Text="Материал и покраска" Style="{StaticResource SectionHeaderStyle}"/>
                         </Expander.Header>
@@ -209,9 +213,8 @@
                         </StackPanel>
                     </Expander>
 
-                    <!-- Секция: Пользовательские свойства (только для не-purchased) -->
-                    <Expander Style="{StaticResource CardStyleExpander}" IsExpanded="True" 
-                    Visibility="{Binding ComponentType, Converter={StaticResource ComponentTypeToVisibilityConverter}, ConverterParameter=False}">
+                    <!-- Секция: Пользовательские свойства -->
+                    <Expander Style="{StaticResource CardStyleExpander}" IsExpanded="True">
                         <Expander.Header>
                             <TextBlock Text="Свойства" Style="{StaticResource SectionHeaderStyle}"/>
                         </Expander.Header>

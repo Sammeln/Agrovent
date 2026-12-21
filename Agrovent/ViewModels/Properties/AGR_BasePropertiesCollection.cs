@@ -72,10 +72,12 @@ namespace Agrovent.ViewModels.Properties
 
         internal void InitProperties()
         {
-            Properties = new ObservableCollection<IXProperty>();
-            if (!string.IsNullOrEmpty(Volume.Value.ToString())) Properties.Add(Volume);
-            if (!string.IsNullOrEmpty(Mass.Value.ToString())) Properties.Add(Mass);
-            if (!string.IsNullOrEmpty(SurfaceArea.Value.ToString())) Properties.Add(SurfaceArea);
+            Properties = new ObservableCollection<IXProperty>
+            {
+                Volume,
+                Mass,
+                SurfaceArea
+            };
 
         }
 

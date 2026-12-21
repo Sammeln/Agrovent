@@ -58,7 +58,8 @@
 	</ItemGroup>
 
 	<ItemGroup>
-	  <Resource Include="Resources\Style\PartComponentStyle.xaml">
+	  <Resource Include="Resources\DbStateImages\*.png" />
+		  <Resource Include="Resources\Style\PartComponentStyle.xaml">
 	    <CopyToOutputDirectory>Never</CopyToOutputDirectory>
 	    <Generator>MSBuild:Compile</Generator>
 	  </Resource>

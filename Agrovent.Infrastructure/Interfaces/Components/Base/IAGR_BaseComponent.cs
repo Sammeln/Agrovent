@@ -19,6 +19,13 @@ namespace AgroventInfrastructure.Interfaces.Components.Base
         abstract string PartNumber { get; set; }
         abstract string Article { get; set; }
         abstract int Version { get; set; }
+        abstract int MaxVersion { get; set; }
+        abstract string VersionDisplay { get; }
+        abstract AGR_ComponentDbState_e DbState { get; }
+        abstract bool IsSavedInDatabase { get; }
+        abstract bool IsOnEdit { get; }
+        abstract bool IsEditedByOther { get; }
+        abstract bool ShowMaterialAndPaint { get; }
         /// <summary>Папка компонента в хранилище (Components.StorageGuid). null - компонента ещё нет в БД.</summary>
         abstract Guid? StorageGuid { get; set; }
         abstract byte[] Preview { get; }
@@ -46,6 +53,8 @@ namespace AgroventInfrastructure.Interfaces.Components.Base
         abstract void PrecomputePreview();
 
         abstract bool IsPurchased { get; }
+
+        abstract void RefreshDbState();
 
         event EventHandler? PartnumberChanged;
     }
