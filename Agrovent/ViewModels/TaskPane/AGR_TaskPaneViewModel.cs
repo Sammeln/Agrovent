@@ -1,4 +1,5 @@
 ﻿using System.Diagnostics;
+using System.Reflection;
 using Agrovent.DAL;
 using Agrovent.DAL.Services;
 using Agrovent.DAL.Services.Repositories;
@@ -47,6 +48,11 @@ namespace Agrovent.ViewModels.TaskPane
             set => Set(ref _ActiveUser, value);
         }
         #endregion
+
+        /// <summary>
+        /// Версия текущей сборки надстройки.
+        /// </summary>
+        public string AppVersion { get; } = GetApplicationVersion();
 
         private ISwDocument3D _ActiveComponent;
         public ISwDocument3D ActiveComponent
@@ -592,6 +598,15 @@ namespace Agrovent.ViewModels.TaskPane
             {
                 _logger.LogError(ex, "Error disposing TaskPaneViewModel");
             }
+        }
+
+        private static string GetApplicationVersion()
+        {
+            var assembly = typeof(AGR_TaskPaneViewModel).Assembly;
+
+            return assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion
+                ?? assembly.GetName().Version?.ToString()
+                ?? "неизвестна";
         }
     }
 }

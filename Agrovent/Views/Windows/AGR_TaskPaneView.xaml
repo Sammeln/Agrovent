@@ -73,6 +73,12 @@
                        FontSize="12" 
                        Margin="0,5,0,0"
                        HorizontalAlignment="Left"/>
+            <TextBlock Text="{Binding AppVersion, StringFormat='Версия {0}'}"
+                       Foreground="Gray"
+                       FontSize="11"
+                       Margin="0,2,0,5"
+                       TextWrapping="Wrap"
+                       HorizontalAlignment="Left"/>
         </StackPanel>
         <!-- Индикатор загрузки -->
         <Border Background="#80000000" 
