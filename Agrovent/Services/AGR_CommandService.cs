@@ -283,40 +283,67 @@ namespace Agrovent.Services
 
                 var componentName = component.Name;
                 var componentType = activeDoc is ISwAssembly ? "Сборка" : "Деталь";
+                var isReadOnly = component.IsSavedInDatabase
+                    && component.Version > 0
+                    && !component.HasMyLocks;
 
 
                 //если сборка - своё окно специфкации
                 if (component.ComponentType == AGR_ComponentType_e.Assembly)
                 {
-                    // Для сборки показываем спецификацию
-                    var unitOfWork = AGR_ServiceContainer.GetService<IUnitOfWork>();
-                    if (unitOfWork == null)
+                    using var scope = _serviceProvider.CreateScope();
+                    var unitOfWork = scope.ServiceProvider.GetRequiredService<IUnitOfWork>();
+                    var scopeFactory = _serviceProvider.GetRequiredService<IServiceScopeFactory>();
+                    bool? dialogResult;
+
+                    if (isReadOnly)
                     {
-                        _logger.LogError("Не удалось получить IUnitOfWork из DI контейнера.");
-                        return false;
+                        // Сохранённая сборка без своих замков: состав берём из её версии в БД.
+                        // SaveCommand в этом режиме отключён, поэтому DialogResult=true здесь не появляется.
+                        var editVM = new AGR_AssemblyEditVM(
+                            component.PartNumber,
+                            component.Version,
+                            component.Name,
+                            unitOfWork,
+                            scopeFactory,
+                            AGR_ServiceContainer.GetService<ILogger<AGR_AssemblyEditVM>>(),
+                            isSaveAllowed: false);
+                        var editWindow = new AGR_SpecificationWindow
+                        {
+                            DataContext = editVM,
+                            Title = "Подробная информация",
+                            WindowState = WindowState.Maximized,
+                            ResizeMode = ResizeMode.CanResizeWithGrip,
+                            ShowInTaskbar = true,
+                            Topmost = true
+                        };
+                        editWindow.ShowDialog();
+                        dialogResult = editVM.DialogResult;
+                    }
+                    else
+                    {
+                        // Новая или взятая на редактирование сборка: состав берём из живого документа.
+                        var specificationVM = new AGR_SpecificationViewModel(
+                            (AGR_AssemblyComponentVM)component, unitOfWork, scopeFactory);
+                        var specificationWindow = new AGR_SpecificationWindow
+                        {
+                            DataContext = specificationVM,
+                            Title = "Сохранить спецификацию",
+                            WindowState = WindowState.Maximized,
+                            ResizeMode = ResizeMode.CanResizeWithGrip,
+                            ShowInTaskbar = true,
+                            Topmost = true
+                        };
+
+                        specificationWindow.ShowDialog();
+                        dialogResult = specificationVM.DialogResult;
                     }
 
-
-                    var scopeFactory = AGR_ServiceContainer.GetService<IServiceScopeFactory>();
-
-                    var specificationVM = new AGR_SpecificationViewModel((AGR_AssemblyComponentVM)component, unitOfWork, scopeFactory);
-                    var specificationWindow = new AGR_SpecificationWindow
-                    {
-                        DataContext = specificationVM,
-                        Title = specificationVM.WindowTitle,
-                        WindowState = WindowState.Maximized,
-                        ResizeMode = ResizeMode.CanResizeWithGrip,
-                        ShowInTaskbar = true,
-                        Topmost = true
-
-                    };
-
-                    specificationWindow.ShowDialog();
-
-                    var dialogResult = specificationVM.DialogResult;
                     if (dialogResult != true)
                     {
-                        _logger.LogInformation("Сохранение отменено пользователем.");
+                        _logger.LogInformation(isReadOnly
+                            ? "Окно информации закрыто без сохранения: компонент не взят на редактирование."
+                            : "Сохранение отменено пользователем.");
                         return false;
                     }
                     // Пользователь уже просмотрел спецификацию, значит подтверждает сохранение
@@ -324,18 +351,41 @@ namespace Agrovent.Services
                 //если деталь - своя форма
                 else
                 {
-                    // Для детали показываем окно подтверждения сохранения
+                    if (isReadOnly)
+                    {
+                        using var scope = _serviceProvider.CreateScope();
+                        var unitOfWork = scope.ServiceProvider.GetRequiredService<IUnitOfWork>();
+
+                        // Сохранённая деталь без своего замка: показываем данные её версии из БД.
+                        var editVM = new AGR_ComponentEditVM(
+                            component.PartNumber,
+                            component.Version,
+                            unitOfWork,
+                            AGR_ServiceContainer.GetService<ILogger<AGR_ComponentEditVM>>(),
+                            isSaveAllowed: false);
+                        var editWindow = new SaveConfirmationView
+                        {
+                            DataContext = editVM,
+                            ShowInTaskbar = true,
+                            Topmost = true,
+                            Title = "Подробная информация"
+                        };
+                        editWindow.ShowDialog();
+
+                        _logger.LogInformation("Окно информации закрыто без сохранения: компонент не взят на редактирование.");
+                        return false;
+                    }
+
+                    // Новая или взятая на редактирование деталь: текущие данные живого документа.
                     var confirmationVM = new AGR_SaveConfirmationVM(component, _logger);
                     var confirmationDialog = new SaveConfirmationView
                     {
                         DataContext = confirmationVM,
                         ShowInTaskbar = true,
-                        Title = $"Сохранение {component.Name}"
-
+                        Title = "Сохранить спецификацию"
                     };
 
-
-                    var dialogResult = confirmationDialog.ShowDialog();
+                    confirmationDialog.ShowDialog();
 
                     // Если пользователь нажал "Отмена" или закрыл окно - прерываем сохранение
                     if (confirmationVM.DialogResult != true)

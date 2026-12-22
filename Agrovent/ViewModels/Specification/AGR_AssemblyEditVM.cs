@@ -36,6 +36,7 @@ namespace Agrovent.ViewModels.Specification
         private readonly IUnitOfWork _unitOfWork;
         private readonly IServiceScopeFactory _scopeFactory;
         private readonly ILogger? _logger;
+        private readonly bool _isSaveAllowed;
         private ComponentVersion _assemblyVersion;
 
         // Параметры отложенной загрузки: конструктор больше не запускает InitializeAsync сам —
@@ -44,31 +45,35 @@ namespace Agrovent.ViewModels.Specification
         private int _pendingVersion;
 
         public AGR_WindowMode_e Mode => AGR_WindowMode_e.EditExisting;
-        public AGR_AssemblyEditVM(string partNumber, int version, string displayName, IUnitOfWork unitOfWork, IServiceScopeFactory scopeFactory, ILogger? logger = null)
+        public AGR_AssemblyEditVM(string partNumber, int version, string displayName, IUnitOfWork unitOfWork,
+            IServiceScopeFactory scopeFactory, ILogger? logger = null, bool isSaveAllowed = true)
         {
             _unitOfWork = unitOfWork ?? throw new ArgumentNullException(nameof(unitOfWork));
             _scopeFactory = scopeFactory ?? throw new ArgumentNullException(nameof(scopeFactory));
             _logger = logger;
+            _isSaveAllowed = isSaveAllowed;
 
             Components = new ObservableCollection<AGR_AssemblyEditItemVM>();
             GroupedComponentsView = CollectionViewSource.GetDefaultView(Components);
             UpdateGroupedView();
 
-            WindowTitle = $"Редактирование сборки: {displayName} ({partNumber})";
+            WindowTitle = $"Спецификация: {displayName}, компонент не взят на редактирование, данные из версии {version}.";
             _pendingPartNumber = partNumber;
             _pendingVersion = version;
         }
-        public AGR_AssemblyEditVM(AGR_ComponentRegistryItemVM registryItem, IUnitOfWork unitOfWork, IServiceScopeFactory scopeFactory, ILogger? logger = null)
+        public AGR_AssemblyEditVM(AGR_ComponentRegistryItemVM registryItem, IUnitOfWork unitOfWork,
+            IServiceScopeFactory scopeFactory, ILogger? logger = null, bool isSaveAllowed = true)
         {
             _unitOfWork = unitOfWork ?? throw new ArgumentNullException(nameof(unitOfWork));
             _scopeFactory = scopeFactory ?? throw new ArgumentNullException(nameof(scopeFactory));
             _logger = logger;
+            _isSaveAllowed = isSaveAllowed;
 
             Components = new ObservableCollection<AGR_AssemblyEditItemVM>();
             GroupedComponentsView = CollectionViewSource.GetDefaultView(Components);
             UpdateGroupedView();
 
-            WindowTitle = $"Редактирование сборки: {registryItem.Name} ({registryItem.PartNumber})";
+            WindowTitle = $"Спецификация: {registryItem.Name}, компонент не взят на редактирование, данные из версии {registryItem.Version}.";
 
             _pendingPartNumber = registryItem.PartNumber;
             _pendingVersion = registryItem.Version;
@@ -334,6 +339,11 @@ namespace Agrovent.ViewModels.Specification
         }
 
         public bool? DialogResult { get; set; }
+
+        public bool IsSaveAllowed => _isSaveAllowed;
+        public string? SaveButtonToolTip => IsSaveAllowed
+            ? null
+            : "Компонент не взят на редактирование";
 
         #endregion
 
@@ -746,7 +756,7 @@ namespace Agrovent.ViewModels.Specification
         #region SaveCommand — здесь ключевое отличие от полного сохранения
         private ICommand _SaveCommand;
         public ICommand SaveCommand => _SaveCommand
-            ??= new RelayCommand(OnSaveExecuted, _ => !HasErrors);
+            ??= new RelayCommand(OnSaveExecuted, _ => IsSaveAllowed && !HasErrors);
 
         private async void OnSaveExecuted(object p)
         {

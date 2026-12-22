@@ -38,7 +38,7 @@ namespace Agrovent.ViewModels.Specification
             _baseComponent = baseComponent;
             _unitOfWork = unitOfWork;
             _scopeFactory = scopeFactory ?? throw new ArgumentNullException(nameof(scopeFactory));
-            WindowTitle = $"Спецификация: {baseComponent.Name} ({baseComponent.PartNumber})";
+            WindowTitle = $"Спецификация {baseComponent.Name}";
             Initialize();
         }
         private async void Initialize()
@@ -91,6 +91,10 @@ namespace Agrovent.ViewModels.Specification
         }
         #endregion
         public string ConfigName => _baseComponent.ConfigName;
+        public AGR_WindowMode_e Mode => AGR_WindowMode_e.FullSave;
+
+        // В режиме живого документа сохранение ограничивается только штатной валидацией.
+        public string? SaveButtonToolTip => null;
 
         #region Коллекция для хранения выбранных компонентов
         private ObservableCollection<AGR_SpecificationItemVM> _SelectedComponents = new ObservableCollection<AGR_SpecificationItemVM>();
@@ -108,6 +112,7 @@ namespace Agrovent.ViewModels.Specification
             get => _windowTitle;
             private set => Set(ref _windowTitle, value);
         }
+
         #endregion
 
         #region HasComponents

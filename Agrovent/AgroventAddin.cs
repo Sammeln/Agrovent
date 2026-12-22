@@ -140,7 +140,7 @@ namespace Agrovent
             try
             {
                 Microsoft.Xaml.Behaviors.Behavior behavior;
-                
+
                 // Инициализация контейнера сервисов
                 InitDI();
 
@@ -392,7 +392,9 @@ namespace Agrovent
                 break;
 
                 case AGR_Commands_e.SaveComponent:
-                state.Enabled = vm != null && (vm.HasMyLocks || vm.IsInDatabase == AGR_ComponentDatabaseState_e.NotSavedInDB);
+                // Окно «Информация / сохранить» доступно для любого открытого 3D-компонента.
+                // Возможность сохранения внутри окна зависит от версии и замков, а не доступность самой команды.
+                state.Enabled = vm != null;
                 break;
             }
         }

@@ -65,6 +65,7 @@ namespace Agrovent.ViewModels.Windows
 
         #region Properties
         public bool? DialogResult { get; set; }
+        public string? SaveButtonToolTip => null;
 
         #region Component Info
         public string ComponentName => _component.Name;

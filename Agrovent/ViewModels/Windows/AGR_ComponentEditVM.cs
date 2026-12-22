@@ -29,6 +29,7 @@ namespace Agrovent.ViewModels.Windows
     {
         private readonly IUnitOfWork _unitOfWork;
         private readonly ILogger? _logger;
+        private readonly bool _isSaveAllowed;
         private ComponentVersion _entity;
 
         private readonly List<ComponentFile> _newFiles = new();
@@ -42,10 +43,17 @@ namespace Agrovent.ViewModels.Windows
         public bool? DialogResult { get; set; }
         public bool IsEditMode => true;
         public bool PropertiesReadOnly => false;
-        public AGR_ComponentEditVM(string partNumber, int version, IUnitOfWork unitOfWork, ILogger? logger = null)
+        public bool IsSaveAllowed => _isSaveAllowed;
+        public string? SaveButtonToolTip => IsSaveAllowed
+            ? null
+            : "Компонент не взят на редактирование";
+
+        public AGR_ComponentEditVM(string partNumber, int version, IUnitOfWork unitOfWork,
+            ILogger? logger = null, bool isSaveAllowed = true)
         {
             _unitOfWork = unitOfWork ?? throw new ArgumentNullException(nameof(unitOfWork));
             _logger = logger;
+            _isSaveAllowed = isSaveAllowed;
 
             BlankProperties = new ObservableCollection<AGR_ComponentPropertyEditVM>();
             Files = new ObservableCollection<AGR_ComponentFileEditVM>();
@@ -53,10 +61,12 @@ namespace Agrovent.ViewModels.Windows
             _pendingPartNumber = partNumber;
             _pendingVersion = version;
         }
-        public AGR_ComponentEditVM(AGR_ComponentRegistryItemVM registryItem, IUnitOfWork unitOfWork, ILogger? logger = null)
+        public AGR_ComponentEditVM(AGR_ComponentRegistryItemVM registryItem, IUnitOfWork unitOfWork,
+            ILogger? logger = null, bool isSaveAllowed = true)
         {
             _unitOfWork = unitOfWork ?? throw new ArgumentNullException(nameof(unitOfWork));
             _logger = logger;
+            _isSaveAllowed = isSaveAllowed;
 
             BlankProperties = new ObservableCollection<AGR_ComponentPropertyEditVM>();
             Files = new ObservableCollection<AGR_ComponentFileEditVM>();
@@ -480,7 +490,8 @@ namespace Agrovent.ViewModels.Windows
 
         #region SaveCommand
         private ICommand _SaveCommand;
-        public ICommand SaveCommand => _SaveCommand ??= new RelayCommand(OnSaveExecuted, _ => !HasErrors);
+        public ICommand SaveCommand => _SaveCommand
+            ??= new RelayCommand(OnSaveExecuted, _ => IsSaveAllowed && !HasErrors);
         private async void OnSaveExecuted(object p)
         {
             try

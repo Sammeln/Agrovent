@@ -44,6 +44,14 @@
             <AGR_converter:AGR_ComponentTypeToVisibility x:Key="ComponentTypeToVisibility"/>
             <AGR_converter:AGR_NullToVisibilityConverter x:Key="NullToVisibilityConverter"/>
 
+            <Style x:Key="SpecificationWindowTitleStyle" TargetType="TextBlock">
+                <Setter Property="Foreground" Value="White"/>
+                <Style.Triggers>
+                    <DataTrigger Binding="{Binding Mode}" Value="{x:Static vm:AGR_WindowMode_e.EditExisting}">
+                        <Setter Property="Foreground" Value="#FFC107"/>
+                    </DataTrigger>
+                </Style.Triggers>
+            </Style>
 
             <DataTemplate DataType="{x:Type ImageSource}">
                 <Image Source="{Binding BaseAssemblyPreview}" MaxHeight="200" MaxWidth="200" Stretch="Uniform" />
@@ -114,7 +122,7 @@
             <Border Grid.Row="0" Style="{StaticResource WindowHeaderStyle}">
                 <StackPanel Orientation="Horizontal">
                     <TextBlock Text="{Binding WindowTitle}" 
-                           Foreground="White" 
+                           Style="{StaticResource SpecificationWindowTitleStyle}"
                            FontSize="16" 
                            FontWeight="Bold"/>
                 </StackPanel>
@@ -400,6 +408,8 @@
                     <Button Content="Сохранить" 
                         CommandParameter="{Binding RelativeSource={RelativeSource AncestorType=Window}}"
                         Style="{StaticResource AcceptButtonStyle}"
+                        ToolTip="{Binding SaveButtonToolTip}"
+                        ToolTipService.ShowOnDisabled="True"
                         Command="{Binding SaveCommand}"/>
 
                     <Button Content="Отмена" 

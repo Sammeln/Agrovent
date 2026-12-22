@@ -226,7 +226,8 @@
                     CommandParameter="{Binding RelativeSource={RelativeSource AncestorType=Window}}"
                     Command="{Binding SaveCommand}" 
                     Style="{StaticResource AcceptButtonStyle}"
-                    IsEnabled="{Binding HasErrors, Converter={StaticResource InverseBool}}"/>
+                    ToolTip="{Binding SaveButtonToolTip}"
+                    ToolTipService.ShowOnDisabled="True"/>
                 <Button Content="Отмена" 
                     CommandParameter="{Binding RelativeSource={RelativeSource AncestorType=Window}}"
                     Command="{Binding CancelCommand}" 
