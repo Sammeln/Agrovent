@@ -8,7 +8,6 @@ using AgroventInfrastructure.Entities.Jobs;
 using AgroventInfrastructure.Enums;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
-using SolidWorks.Interop.sldworks;
 
 namespace Agrovent.BatchHelper.Jobs
 {

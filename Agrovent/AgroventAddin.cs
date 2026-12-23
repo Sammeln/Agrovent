@@ -29,6 +29,7 @@ using Xarial.XCad.Documents;
 using Xarial.XCad.Documents.Extensions;
 using Xarial.XCad.SolidWorks;
 using Xarial.XCad.SolidWorks.Documents;
+using Xarial.XCad.SolidWorks.Features;
 using Xarial.XCad.SolidWorks.UI;
 using Xarial.XCad.UI.Commands;
 using Xarial.XCad.UI.Commands.Attributes;
@@ -330,7 +331,6 @@ namespace Agrovent
 
                     case AGR_Commands_e.GenerateGeo:
                     await _commandService.GenerateGeoAsync(); break;
-
                     case AGR_Commands_e.GeoSettings:
                     await _commandService.OpenGeoSettingsAsync(); break;
                     //case AGR_Commands_e.Test:

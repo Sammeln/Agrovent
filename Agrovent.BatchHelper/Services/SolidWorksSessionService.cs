@@ -52,7 +52,7 @@ namespace Agrovent.BatchHelper.Services
             await _stopped.Task.WaitAsync(cancellationToken);
         }
 
-        public async Task<T> RunAsync<T>(Func<ISldWorks, T> action, CancellationToken ct)
+        public async Task<T> RunAsync<T>(Func<ISwApplication, T> action, CancellationToken ct)
         {
             if (action == null) throw new ArgumentNullException(nameof(action));
             var item = new WorkItem(application => action(application), ct);
@@ -105,10 +105,10 @@ namespace Agrovent.BatchHelper.Services
             }
         }
 
-        private ISldWorks EnsureApplication()
+        private ISwApplication EnsureApplication()
         {
-            if (_application != null)
-                return _application;
+            if (_application != null && _xCadApplication != null)
+                return _xCadApplication;
 
             if (!string.IsNullOrWhiteSpace(_options.ExecutablePath))
             {
@@ -125,10 +125,11 @@ namespace Agrovent.BatchHelper.Services
             }
 
             _application.Visible = _options.Visible;
+            _xCadApplication ??= SwApplicationFactory.FromPointer(_application);
             _logger.LogInformation(
                 "SolidWorksSession: экземпляр готов, Version={Version}, PID={ProcessId}, Visible={Visible}, OwnsProcess={OwnsProcess}",
                 _application.RevisionNumber(), _application.GetProcessID(), _options.Visible, _ownsApplicationProcess);
-            return _application;
+            return _xCadApplication;
         }
 
         private ISldWorks StartConfiguredApplication(string executablePath)
@@ -260,13 +261,13 @@ namespace Agrovent.BatchHelper.Services
 
         private sealed class WorkItem
         {
-            public WorkItem(Func<ISldWorks, object?> action, CancellationToken cancellationToken)
+            public WorkItem(Func<ISwApplication, object?> action, CancellationToken cancellationToken)
             {
                 Action = action;
                 CancellationToken = cancellationToken;
             }
 
-            public Func<ISldWorks, object?> Action { get; }
+            public Func<ISwApplication, object?> Action { get; }
             public CancellationToken CancellationToken { get; }
             public TaskCompletionSource<object?> Completion { get; } =
                 new(TaskCreationOptions.RunContinuationsAsynchronously);

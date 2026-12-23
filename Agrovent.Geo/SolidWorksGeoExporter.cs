@@ -2,6 +2,12 @@ using System.Globalization;
 using System.Text;
 using SolidWorks.Interop.sldworks;
 using SolidWorks.Interop.swconst;
+using Xarial.XCad.Documents;
+using Xarial.XCad.Documents.Enums;
+using Xarial.XCad.Documents.Extensions;
+using Xarial.XCad.Documents.Structures;
+using Xarial.XCad.SolidWorks;
+using Xarial.XCad.SolidWorks.Documents;
 
 namespace Agrovent.Geo
 {
@@ -16,179 +22,231 @@ namespace Agrovent.Geo
     }
 
     /// <summary>
-    /// Единый маршрут для add-in и BatchHelper. Штатная листовая деталь выгружается
-    /// через IPartDoc.ExportToDWG2; для остальных используется конфигурация «Развертка».
+    /// Единый маршрут для add-in и BatchHelper. Перед штатным IPartDoc.ExportToDWG2
+    /// подготавливаются конфигурация с «разв» в имени и параметры FlatPattern.
+    /// Если штатный экспорт недоступен, используется временный чертёж плоской конфигурации.
     /// В GEO/DXF остаются только внешний и внутренние контуры реза.
     /// </summary>
     public static class SolidWorksGeoExporter
     {
-        private const string FlatConfigurationName = "Развертка";
+        private const string FlatConfigurationMarker = "разв";
         private const int ExportGeometry = 1; // CHECK: в interop SW2017 нет именованного enum, значение ExportGeometry = 1.
 
         #region METHODS
-        public static GeoExportResult ExportFile(ISldWorks application, string modelPath,
+        public static GeoExportResult ExportFile(ISwApplication application, string modelPath,
             string targetDirectory, string? partNumber = null, string? displayName = null)
         {
             if (application == null) throw new ArgumentNullException(nameof(application));
             if (string.IsNullOrWhiteSpace(modelPath) || !File.Exists(modelPath))
                 throw new FileNotFoundException("Файл детали не найден", modelPath);
 
-            var errors = 0;
-            var warnings = 0;
-            var model = application.OpenDoc6(modelPath, (int)swDocumentTypes_e.swDocPART,
-                (int)swOpenDocOptions_e.swOpenDocOptions_Silent, string.Empty, ref errors, ref warnings)
-                ?? throw new InvalidOperationException($"SolidWorks не открыл деталь (ошибка {errors}): {modelPath}");
+            var document = application.Documents.Open(modelPath, DocumentState_e.Silent);
             try
             {
-                // ExportToDWG2 надёжно работает для активного документа, как при ручном экспорте.
-                // В BatchHelper это особенно важно: OpenDoc6 сам по себе не гарантирует активацию.
-                var activationErrors = 0;
-                model = application.ActivateDoc2(model.GetTitle(), false, ref activationErrors) as ModelDoc2
-                    ?? throw new InvalidOperationException(
-                        $"SolidWorks не активировал деталь (ошибка {activationErrors}): {modelPath}");
-                return ExportOpenDocument(application, model, targetDirectory, partNumber, displayName);
+                if (document is not ISwPart part)
+                    throw new NotSupportedException("GEO/DXF можно создать только для детали");
+                return ExportOpenDocument(application, part, targetDirectory, partNumber, displayName);
             }
             finally
             {
-                // BatchHelper открывает отдельный документ и обязан закрыть только его.
-                application.CloseDoc(model.GetTitle());
+                // Этот маршрут сам открыл документ и сам его закрывает.
+                document.Close();
             }
         }
 
-        public static GeoExportResult ExportOpenDocument(ISldWorks application, ModelDoc2 model,
+        public static GeoExportResult ExportOpenDocument(ISwApplication application, ISwPart part,
             string targetDirectory, string? partNumber = null, string? displayName = null)
         {
+            return ExportOpenDocumentCore(application, part, targetDirectory, partNumber, displayName,
+                closeDocumentAfterExport: false);
+        }
+
+        public static GeoExportResult ExportAssemblyComponent(ISwApplication application, ISwPart part,
+            string targetDirectory, string? partNumber = null, string? displayName = null)
+        {
+            return ExportOpenDocumentCore(application, part, targetDirectory, partNumber, displayName,
+                closeDocumentAfterExport: true);
+        }
+
+        private static GeoExportResult ExportOpenDocumentCore(ISwApplication application, ISwPart part,
+            string targetDirectory, string? partNumber, string? displayName, bool closeDocumentAfterExport)
+        {
             if (application == null) throw new ArgumentNullException(nameof(application));
-            if (model == null) throw new ArgumentNullException(nameof(model));
-            if (model is not PartDoc part)
-                throw new NotSupportedException("GEO/DXF можно создать только для детали");
+            if (part == null) throw new ArgumentNullException(nameof(part));
             if (string.IsNullOrWhiteSpace(targetDirectory))
                 throw new InvalidOperationException("Не задана папка для GEO/DXF");
 
-            var modelPath = model.GetPathName();
+            var modelPath = part.Path;
             if (string.IsNullOrWhiteSpace(modelPath))
                 throw new InvalidOperationException("Сначала сохраните деталь на диск: SolidWorks не экспортирует несохранённую модель");
 
-            var activeConfiguration = (model.GetActiveConfiguration() as Configuration)?.Name ?? string.Empty;
-            partNumber = FirstNotEmpty(partNumber,
-                ReadProperty(model, "Обозначение", string.Empty),
-                ReadProperty(model, "Обозначение", activeConfiguration));
-            displayName = FirstNotEmpty(displayName,
-                ReadProperty(model, "Наименование", string.Empty),
-                ReadProperty(model, "Наименование", activeConfiguration));
-            var fileBaseName = BuildFileBaseName(modelPath, partNumber, displayName);
-            var configurationNames = ((object[])model.GetConfigurationNames()).Cast<string>().ToArray();
-            var hasFlatConfiguration = configurationNames.Contains(FlatConfigurationName, StringComparer.OrdinalIgnoreCase);
-            var nativeThickness = GetNativeThickness(model);
-
-            var tempDirectory = Path.Combine(Path.GetTempPath(), "Agrovent.Geo", Guid.NewGuid().ToString("N"));
-            Directory.CreateDirectory(tempDirectory);
-            var tempDxf = Path.Combine(tempDirectory, "flat.dxf");
+            var previousActive = application.Documents.Active;
             try
             {
-                double thickness;
-                var exported = false;
-                if (nativeThickness > 0)
-                {
-                    thickness = nativeThickness;
-                    exported = part.ExportToDWG2(tempDxf, modelPath,
-                        (int)swExportToDWG_e.swExportToDWG_ExportSheetMetal, true, null,
-                        false, false, ExportGeometry, null) && File.Exists(tempDxf);
-                }
-                else
-                {
-                    thickness = 0;
-                }
+                // ExportToDWG2 требует активную деталь. Для детали, загруженной как компонент
+                // сборки, недостаточно наличия ModelDoc2 в памяти.
+                application.Documents.Active = part;
 
-                if (!exported)
+                var activeConfiguration = part.Configurations.Active;
+                partNumber = FirstNotEmpty(partNumber,
+                    ReadProperty(part, "Обозначение", null),
+                    ReadProperty(part, "Обозначение", activeConfiguration));
+                displayName = FirstNotEmpty(displayName,
+                    ReadProperty(part, "Наименование", null),
+                    ReadProperty(part, "Наименование", activeConfiguration));
+                var fileBaseName = BuildFileBaseName(modelPath, partNumber, displayName);
+                var flatConfiguration = part.Configurations.OfType<ISwPartConfiguration>().FirstOrDefault(c =>
+                    c.Name.Contains(FlatConfigurationMarker, StringComparison.OrdinalIgnoreCase));
+
+                var tempDirectory = Path.Combine(Path.GetTempPath(), "Agrovent.Geo", Guid.NewGuid().ToString("N"));
+                Directory.CreateDirectory(tempDirectory);
+                var tempDxf = Path.Combine(tempDirectory, "flat.dxf");
+                try
                 {
-                    if (!hasFlatConfiguration)
-                        throw new NotSupportedException(
-                            "Деталь не имеет рабочей штатной развёртки и конфигурации «Развертка»");
-                    thickness = ReadThicknessProperty(model, FlatConfigurationName);
-                    if (!(thickness > 0) && nativeThickness > 0)
+                    var nativeThickness = GetNativeThickness(part);
+                    PrepareFlatPattern(part, flatConfiguration);
+                    double thickness;
+                    var exported = false;
+                    if (nativeThickness > 0)
+                    {
                         thickness = nativeThickness;
-                    ExportFlatConfiguration(application, model, modelPath, FlatConfigurationName, tempDxf);
+                        // В xCAD 0.8.3 нет обёртки экспорта развёртки с этими параметрами.
+                        exported = part.Part.ExportToDWG2(tempDxf, modelPath,
+                            (int)swExportToDWG_e.swExportToDWG_ExportSheetMetal, true, null,
+                            false, false, ExportGeometry, null) && File.Exists(tempDxf);
+                    }
+                    else
+                    {
+                        thickness = 0;
+                    }
+
+                    if (!exported)
+                    {
+                        if (flatConfiguration == null)
+                            throw new NotSupportedException(
+                                "Деталь не имеет рабочей штатной развёртки и конфигурации с «разв» в имени");
+                        thickness = ReadThicknessProperty(part, flatConfiguration);
+                        if (!(thickness > 0) && nativeThickness > 0)
+                            thickness = nativeThickness;
+                        ExportFlatConfiguration(application, part, flatConfiguration, tempDxf);
+                    }
+                    if (!(thickness > 0))
+                        throw new InvalidDataException(
+                            "Не удалось определить толщину листа. Проверьте SheetMetal или свойство «Заготовка - толщина(мм)»");
+
+                    var conversion = DxfToGeoConverter.ConvertFile(tempDxf, fileBaseName, thickness);
+                    Directory.CreateDirectory(targetDirectory);
+                    var geoPath = Path.Combine(targetDirectory, fileBaseName + ".geo");
+                    var dxfPath = Path.Combine(targetDirectory, fileBaseName + ".dxf");
+                    WriteAtomically(geoPath, conversion.GeoBytes);
+                    WriteAtomically(dxfPath, Encoding.Latin1.GetBytes(conversion.CleanDxfText));
+
+                    return new GeoExportResult
+                    {
+                        GeoPath = geoPath,
+                        DxfPath = dxfPath,
+                        Thickness = thickness,
+                        ContourCount = conversion.OuterContourCount + conversion.InnerContourCount,
+                        Width = conversion.Width,
+                        Height = conversion.Height
+                    };
                 }
-                if (!(thickness > 0))
-                    throw new InvalidDataException(
-                        "Не удалось определить толщину листа. Проверьте SheetMetal или свойство «Заготовка - толщина(мм)»");
-
-                var conversion = DxfToGeoConverter.ConvertFile(tempDxf, fileBaseName, thickness);
-                Directory.CreateDirectory(targetDirectory);
-                var geoPath = Path.Combine(targetDirectory, fileBaseName + ".geo");
-                var dxfPath = Path.Combine(targetDirectory, fileBaseName + ".dxf");
-                WriteAtomically(geoPath, conversion.GeoBytes);
-                WriteAtomically(dxfPath, Encoding.Latin1.GetBytes(conversion.CleanDxfText));
-
-                return new GeoExportResult
+                finally
                 {
-                    GeoPath = geoPath,
-                    DxfPath = dxfPath,
-                    Thickness = thickness,
-                    ContourCount = conversion.OuterContourCount + conversion.InnerContourCount,
-                    Width = conversion.Width,
-                    Height = conversion.Height
-                };
+                    try { Directory.Delete(tempDirectory, true); } catch { /* временные файлы не влияют на результат */ }
+                    if (activeConfiguration != null
+                        && !string.Equals(part.Configurations.Active?.Name, activeConfiguration.Name,
+                            StringComparison.OrdinalIgnoreCase))
+                        part.Configurations.Active = activeConfiguration;
+                }
             }
             finally
             {
-                try { Directory.Delete(tempDirectory, true); } catch { /* временные файлы не влияют на результат */ }
+                if (previousActive != null && !previousActive.Equals(part))
+                    application.Documents.Active = previousActive;
+
+                // Пакетная генерация из сборки не должна оставлять отдельное окно для каждой
+                // детали. Сначала восстанавливаем сборку, затем закрываем документ компонента.
+                // При генерации одиночной детали её документ остаётся открытым.
+                if (closeDocumentAfterExport)
+                    part.Close();
             }
         }
 
-        private static void ExportFlatConfiguration(ISldWorks application, ModelDoc2 model,
-            string modelPath, string configurationName, string dxfPath)
+        private static void PrepareFlatPattern(ISwPart part, ISwPartConfiguration? flatConfiguration)
         {
-            var originalConfiguration = (model.GetActiveConfiguration() as Configuration)?.Name;
-            ModelDoc2? drawing = null;
+            // Bending означает развёртку через пользовательскую конфигурацию: штатный
+            // ExportToDWG2 сам не переключится на неё и может выгрузить согнутую модель.
+            var hasBending = part.Features.OfType<Xarial.XCad.SolidWorks.Features.ISwFeature>()
+                .Any(f => string.Equals(f.Feature.GetTypeName2(), "bending",
+                    StringComparison.OrdinalIgnoreCase));
+            if (hasBending && flatConfiguration != null
+                && !string.Equals(part.Configurations.Active?.Name, flatConfiguration.Name,
+                    StringComparison.OrdinalIgnoreCase))
+                part.Configurations.Active = flatConfiguration;
+
+            foreach (var feature in part.Features.OfType<Xarial.XCad.SolidWorks.Features.ISwFeature>())
+            {
+                var swFeature = feature.Feature;
+                if (!string.Equals(swFeature.GetTypeName2(), "FlatPattern", StringComparison.OrdinalIgnoreCase))
+                    continue;
+
+                // xCAD 0.8.3 не предоставляет FlatPatternFeatureData.MergeFace.
+                if (swFeature.GetDefinition() is not FlatPatternFeatureData flatPatternData)
+                    throw new InvalidOperationException("Не удалось получить параметры FlatPattern");
+                if (flatPatternData.MergeFace)
+                    continue;
+
+                flatPatternData.MergeFace = true;
+                if (!swFeature.ModifyDefinition(flatPatternData, part.Model, null))
+                    throw new InvalidOperationException(
+                        "SolidWorks не применил MergeFace для FlatPattern; экспорт остановлен");
+            }
+        }
+
+        private static void ExportFlatConfiguration(ISwApplication application, ISwPart part,
+            ISwPartConfiguration flatConfiguration, string dxfPath)
+        {
+            var originalConfiguration = part.Configurations.Active;
+            ISwDrawing? drawing = null;
             try
             {
-                if (!model.ShowConfiguration2(configurationName))
-                    throw new InvalidOperationException($"Не удалось включить конфигурацию «{configurationName}»");
-                var template = application.GetUserPreferenceStringValue(
-                    (int)swUserPreferenceStringValue_e.swDefaultTemplateDrawing);
-                if (string.IsNullOrWhiteSpace(template))
-                    throw new InvalidOperationException("В SolidWorks не задан шаблон чертежа по умолчанию");
-
-                drawing = application.NewDocument(template, 0, 0, 0) as ModelDoc2
+                part.Configurations.Active = flatConfiguration;
+                drawing = application.Documents.NewDrawing() as ISwDrawing
                     ?? throw new InvalidOperationException("SolidWorks не создал временный чертёж");
-                var drawingDoc = (DrawingDoc)drawing;
+
                 // Для ручной плоской конфигурации используется вид спереди; масштаб строго 1:1.
                 // CHECK: ориентацию нестандартных ручных конфигураций нужно проверить на реальных деталях.
-                var view = drawingDoc.CreateDrawViewFromModelView3(modelPath, "*Front", 0.15, 0.15, 0)
+                var modelView = part.ModelViews[StandardViewType_e.Front];
+                var view = drawing.Sheets.Active.DrawingViews.CreateModelViewBased(modelView) as ISwDrawingView
                     ?? throw new InvalidOperationException("Не удалось создать вид плоской конфигурации на чертеже");
-                view.UseSheetScale = 0;
-                view.ScaleDecimal = 1.0;
-                view.ReferencedConfiguration = configurationName;
-                view.ShowSheetMetalBendNotes = false;
+                view.Scale = new Scale(1.0, 1.0);
+                view.ReferencedConfiguration = flatConfiguration;
+                // Специального свойства примечаний сгибов в xCAD 0.8.3 нет.
+                view.DrawingView.ShowSheetMetalBendNotes = false;
+                view.Update();
 
-                var errors = 0;
-                var warnings = 0;
-                if (!drawing.Extension.SaveAs(dxfPath, (int)swSaveAsVersion_e.swSaveAsCurrentVersion,
-                        (int)swSaveAsOptions_e.swSaveAsOptions_Silent, null, ref errors, ref warnings)
-                    || !File.Exists(dxfPath))
-                    throw new InvalidOperationException($"SolidWorks не сохранил DXF плоской конфигурации (ошибка {errors})");
+                drawing.SaveAs(dxfPath);
+                if (!File.Exists(dxfPath))
+                    throw new InvalidOperationException("SolidWorks не сохранил DXF плоской конфигурации");
             }
             finally
             {
-                if (drawing != null)
-                    application.CloseDoc(drawing.GetTitle());
-                if (!string.IsNullOrEmpty(originalConfiguration)
-                    && !string.Equals(originalConfiguration, configurationName, StringComparison.OrdinalIgnoreCase))
-                    model.ShowConfiguration2(originalConfiguration);
+                drawing?.Close();
+                if (originalConfiguration != null
+                    && !string.Equals(originalConfiguration.Name, flatConfiguration.Name, StringComparison.OrdinalIgnoreCase))
+                    part.Configurations.Active = originalConfiguration;
             }
         }
 
-        private static double GetNativeThickness(ModelDoc2 model)
+        private static double GetNativeThickness(ISwPart part)
         {
-            for (var feature = model.FirstFeature() as Feature;
-                 feature != null;
-                 feature = feature.GetNextFeature() as Feature)
+            foreach (var feature in part.Features.OfType<Xarial.XCad.SolidWorks.Features.ISwFeature>())
             {
                 try
                 {
-                    if (feature.GetDefinition() is SheetMetalFeatureData sheetMetal)
+                    // xCAD не предоставляет толщину SheetMetalFeatureData.
+                    if (feature.Feature.GetDefinition() is SheetMetalFeatureData sheetMetal)
                     {
                         var thickness = sheetMetal.Thickness * 1000.0;
                         if (thickness > 0)
@@ -201,12 +259,12 @@ namespace Agrovent.Geo
             return 0;
         }
 
-        private static double ReadThicknessProperty(ModelDoc2 model, string configuration)
+        private static double ReadThicknessProperty(ISwPart part, ISwConfiguration configuration)
         {
             foreach (var property in new[] { "Заготовка - толщина(мм)", "Толщина листового металла" })
             {
-                var value = FirstNotEmpty(ReadProperty(model, property, configuration),
-                    ReadProperty(model, property, string.Empty));
+                var value = FirstNotEmpty(ReadProperty(part, property, configuration),
+                    ReadProperty(part, property, null));
                 if (double.TryParse(value, NumberStyles.Float, CultureInfo.GetCultureInfo("ru-RU"), out var result)
                     || double.TryParse(value, NumberStyles.Float, CultureInfo.InvariantCulture, out result))
                     return result;
@@ -214,13 +272,15 @@ namespace Agrovent.Geo
             return 0;
         }
 
-        private static string? ReadProperty(ModelDoc2 model, string property, string configuration)
+        private static string? ReadProperty(ISwDocument document, string property,
+            ISwConfiguration? configuration)
         {
             try
             {
-                var manager = model.Extension.CustomPropertyManager[configuration];
-                manager.Get5(property, false, out _, out var resolved, out _);
-                return string.IsNullOrWhiteSpace(resolved) ? null : resolved;
+                var properties = configuration == null ? document.Properties : configuration.Properties;
+                var value = properties.FirstOrDefault(p =>
+                    string.Equals(p.Name, property, StringComparison.OrdinalIgnoreCase))?.Value?.ToString();
+                return string.IsNullOrWhiteSpace(value) ? null : value;
             }
             catch (System.Runtime.InteropServices.COMException)
             {
