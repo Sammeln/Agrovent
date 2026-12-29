@@ -6,6 +6,10 @@ namespace Agrovent.Dispatcher.Shared
         public static string DateTime(DateTime? value)
             => value == null ? "—" : ToLocal(value.Value).ToString("dd.MM.yyyy HH:mm:ss");
 
+        /// <summary>Дата сохранения файла в карточке компонента, без секунд.</summary>
+        public static string FileDateTime(DateTime? value)
+            => value == null ? "—" : ToLocal(value.Value).ToString("dd.MM.yyyy H:mm");
+
         public static string DurationMs(long? ms)
         {
             if (ms == null) return "—";

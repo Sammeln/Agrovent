@@ -2,7 +2,6 @@
 @using Microsoft.Extensions.Options
 @inject ComponentStatusService StatusService
 @inject JobService JobService
-@inject MachineGeoIndexService MachineGeoIndex
 @inject IOptions<DispatcherOptions> Options
 
 <h1>Компоненты</h1>
@@ -20,15 +19,15 @@
         }
     </label>
     <button class="btn" @onclick="ReloadAsync" disabled="@_loading">Обновить</button>
-    <button class="btn" @onclick="RefreshGeoIndexAsync" disabled="@(_loading || _geoRefreshing)"
-            title="Заново просканировать папку станка; размещения и хеши текущей версии берутся из БД">
-        Обновить GEO
-    </button>
     @if (_result != null)
     {
         <span class="pager-note">@GeoIndexText</span>
     }
-    <span class="pager-note">Отметьте компоненты и нажмите правую кнопку мыши на выделенной строке.</span>
+    <label class="check" title="Выбрать все видимые, для которых доступна хотя бы одна команда">
+        <input type="checkbox" checked="@AllVisibleSelected" @onchange="ToggleAllVisible" />
+        Выбрать все видимые
+    </label>
+    <span class="pager-note">Для команд нажмите правую кнопку мыши на выделенной карточке.</span>
 </div>
 
 @if (!string.IsNullOrEmpty(_message))
@@ -46,72 +45,16 @@ else if (_result.Rows.Count == 0)
 }
 else
 {
-    <table class="grid">
-        <thead>
-            <tr>
-                <th></th>
-                <th>
-                    <input type="checkbox" title="Выбрать все видимые, для которых доступна хотя бы одна команда"
-                           checked="@AllVisibleSelected" @onchange="ToggleAllVisible" />
-                </th>
-                <th>Обозначение</th>
-                <th>Имя</th>
-                <th>Тип</th>
-                <th>Вер.</th>
-                <th>Артикул</th>
-                <th>Хран. 3D</th>
-                <th>Хран. чертёж</th>
-                <th>Произв. 3D</th>
-                <th>Произв. чертёж</th>
-                <th>Станок GEO</th>
-            </tr>
-        </thead>
-        <tbody>
-            @foreach (var row in _result.Rows)
-            {
-                <tr class="@(row.NeedsAttention ? "row-attention" : null)"
-                    @oncontextmenu="e => OpenContextMenu(row, e)" @oncontextmenu:preventDefault="true">
-                    <td>
-                        @if (row.PreviewPng != null)
-                        {
-                            <img class="preview" alt="Превью @row.PartNumber"
-                                 src="data:image/png;base64,@Convert.ToBase64String(row.PreviewPng)" />
-                        }
-                    </td>
-                    <td>
-                        @if (row.CanSelect)
-                        {
-                            <input type="checkbox" checked="@_selected.ContainsKey(row.ComponentId)"
-                                   @onchange="e => ToggleRow(row, e)" />
-                        }
-                    </td>
-                    <td class="mono">@row.PartNumber</td>
-                    <td>@row.Name</td>
-                    <td>@TypeName(row.ComponentType)</td>
-                    <td>@(row.LatestVersionNumber?.ToString() ?? "—")</td>
-                    <td>
-                        @if (row.HasArticle)
-                        {
-                            <span class="mono">@row.Article</span>
-                        }
-                        else if (row.InMatchQueue)
-                        {
-                            <span class="st st-warn" title="В очереди ручного разбора артикулов">в очереди</span>
-                        }
-                        else
-                        {
-                            <span class="st st-none">—</span>
-                        }
-                    </td>
-                    <td><StatusCell State="row.StorageModel" /></td>
-                    <td><StatusCell State="row.StorageDrawing" /></td>
-                    <td><StatusCell State="row.ProductionModel" /></td>
-                    <td><StatusCell State="row.ProductionDrawing" /></td>
-                    <td><StatusCell State="row.Machine" /></td>
-                </tr>
-            }
-        </tbody>
-    </table>
+    <div class="component-list">
+        @foreach (var row in _result.Rows)
+        {
+            <ComponentCard Row="row"
+                           Selected="@_selected.ContainsKey(row.ComponentId)"
+                           ShowSelection="true"
+                           OnToggle="e => ToggleRow(row, e)"
+                           OnContextMenu="e => OpenContextMenu(row, e)" />
+        }
+    </div>
 
     <div class="pager">
         Показано @_result.Rows.Count из @_result.TotalCount
@@ -146,7 +89,6 @@ else
     private int _take;
     private bool _loading;
     private bool _enqueueing;
-    private bool _geoRefreshing;
     private string? _message;
     private ComponentStatusResult? _result;
     private bool _contextMenuVisible;
@@ -171,7 +113,7 @@ else
     {
         get
         {
-            if (_geoRefreshing || _result?.MachineGeoIndexRefreshing == true)
+            if (_result?.MachineGeoIndexRefreshing == true)
                 return "Индекс GEO: обновление…";
             if (!string.IsNullOrWhiteSpace(_result?.MachineGeoIndexError))
                 return $"Индекс GEO: {_result.MachineGeoIndexError}";
@@ -206,27 +148,6 @@ else
         finally
         {
             _loading = false;
-        }
-    }
-
-    private async Task RefreshGeoIndexAsync()
-    {
-        if (_geoRefreshing)
-            return;
-        _geoRefreshing = true;
-        _message = null;
-        try
-        {
-            await MachineGeoIndex.RefreshAsync();
-            await ReloadAsync();
-        }
-        catch (Exception ex)
-        {
-            _message = $"Не удалось обновить индекс GEO: {ex.Message}";
-        }
-        finally
-        {
-            _geoRefreshing = false;
         }
     }
 
@@ -346,12 +267,4 @@ else
         }
     }
 
-    private static string TypeName(AGR_ComponentType_e? type) => type switch
-    {
-        AGR_ComponentType_e.Assembly => "Сборка",
-        AGR_ComponentType_e.Part => "Деталь",
-        AGR_ComponentType_e.SheetMetallPart => "Листовая",
-        AGR_ComponentType_e.Purchased => "Покупная",
-        _ => "—"
-    };
 }

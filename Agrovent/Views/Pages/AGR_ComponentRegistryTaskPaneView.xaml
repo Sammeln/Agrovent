@@ -102,7 +102,7 @@
 
             <DataGrid.Columns>
                 <!-- ID -->
-                <DataGridTemplateColumn Header="ID" Width="SizeToCells"
+                <DataGridTemplateColumn Header="ID" Width="25"
                                         CanUserResize="False" SortMemberPath="Id">
                     <DataGridTemplateColumn.CellTemplate>
                         <DataTemplate>
@@ -144,6 +144,14 @@
                     <DataGridTemplateColumn.CellTemplate>
                         <DataTemplate>
                             <TextBox Text="{Binding PartNumber, Mode=OneWay}" Style="{StaticResource DGComponentsRegistry_ReadOnlyTextBox}"/>
+                        </DataTemplate>
+                    </DataGridTemplateColumn.CellTemplate>
+                </DataGridTemplateColumn>
+                <!-- Версия -->
+                <DataGridTemplateColumn Header="Версия" Width="1*" SortMemberPath="Version">
+                    <DataGridTemplateColumn.CellTemplate>
+                        <DataTemplate>
+                            <TextBox Text="{Binding Version, Mode=OneWay}" Style="{StaticResource DGComponentsRegistry_ReadOnlyTextBox}" TextAlignment="Center"/>
                         </DataTemplate>
                     </DataGridTemplateColumn.CellTemplate>
                 </DataGridTemplateColumn>

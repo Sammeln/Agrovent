@@ -1,0 +1,146 @@
+<article class="component-card @(Row.NeedsAttention ? "component-card-attention" : null)"
+         @oncontextmenu="HandleContextMenu" @oncontextmenu:preventDefault="true">
+    @if (ShowSelection && Row.CanSelect)
+    {
+        <input class="component-select" type="checkbox" title="Выбрать компонент"
+               checked="@Selected" @onchange="OnToggle" />
+    }
+
+    <div class="component-preview">
+        @if (Row.PreviewPng != null)
+        {
+            <img class="preview" alt="Превью @Row.PartNumber"
+                 src="data:image/png;base64,@Convert.ToBase64String(Row.PreviewPng)" />
+        }
+        else
+        {
+            <span>Нет превью</span>
+        }
+    </div>
+
+    <div class="component-body">
+        <div class="component-identity">
+            <div class="identity-main">
+                <div class="identity-line">
+                    <span class="identity-label">Наименование:</span>
+                    <strong>@(string.IsNullOrWhiteSpace(Row.Name) ? "—" : Row.Name)</strong>
+                </div>
+                <div class="identity-line">
+                    <span class="identity-label">Обозначение:</span>
+                    <span class="mono">@Row.PartNumber</span>
+                </div>
+                <div class="identity-line">
+                    <span class="identity-label">Артикул:</span>
+                    @if (Row.HasArticle)
+                    {
+                        <span class="mono">@Row.Article</span>
+                    }
+                    else if (Row.InMatchQueue)
+                    {
+                        <span class="st st-warn" title="В очереди ручного разбора артикулов">в очереди</span>
+                    }
+                    else
+                    {
+                        <span class="st-none">—</span>
+                    }
+                </div>
+            </div>
+            <div class="identity-meta">
+                <div><span class="identity-label">Тип:</span> @TypeName(Row.ComponentType)</div>
+                <div><span class="identity-label">Версия:</span> @(Row.LatestVersionNumber?.ToString() ?? "—")</div>
+            </div>
+        </div>
+
+        <div class="artifact-layout">
+            <div class="artifact-grid">
+                <div></div>
+                <div class="artifact-heading">PDM</div>
+                <div class="artifact-heading">PROD</div>
+
+                <div class="artifact-label">3D-Модель:</div>
+                <ArtifactFileValue State="Row.StorageModel"
+                                   SavedAt="Row.StorageModelSavedAt"
+                                   VersionNumber="Row.LatestVersionNumber" />
+                <ArtifactFileValue State="Row.ProductionModel"
+                                   SavedAt="Row.ProductionModelSavedAt"
+                                   VersionNumber="Row.ProductionModelVersion"
+                                   Production="true" />
+
+                <div class="artifact-label">Чертеж:</div>
+                <ArtifactFileValue State="Row.StorageDrawing"
+                                   SavedAt="Row.StorageDrawingSavedAt"
+                                   VersionNumber="Row.LatestVersionNumber" />
+                <ArtifactFileValue State="Row.ProductionDrawing"
+                                   SavedAt="Row.ProductionDrawingSavedAt"
+                                   VersionNumber="Row.ProductionDrawingVersion"
+                                   Production="true" />
+            </div>
+
+            @if (Row.ComponentType == AGR_ComponentType_e.SheetMetallPart)
+            {
+                <div class="geo-block">
+                    <span class="geo-label">GEO:</span>
+                    <div>
+                        <span class="geo-status @GeoCssClass(Row.Machine)" title="@GeoTitle(Row.Machine)">
+                            @GeoText(Row.Machine)
+                        </span>
+                        @if (Row.Machine is StatusCell_e.Ok or StatusCell_e.Outdated or StatusCell_e.Present)
+                        {
+                            <div class="geo-date">
+                                @UiFormat.FileDateTime(Row.MachineSavedAt)
+                                @if (Row.MachineVersion != null)
+                                {
+                                    <text>(v@(Row.MachineVersion))</text>
+                                }
+                            </div>
+                        }
+                    </div>
+                </div>
+            }
+        </div>
+    </div>
+</article>
+
+@code {
+    [Parameter] public ComponentStatusRow Row { get; set; } = default!;
+    [Parameter] public bool Selected { get; set; }
+    [Parameter] public bool ShowSelection { get; set; } = true;
+    [Parameter] public EventCallback<ChangeEventArgs> OnToggle { get; set; }
+    [Parameter] public EventCallback<MouseEventArgs> OnContextMenu { get; set; }
+
+    private Task HandleContextMenu(MouseEventArgs e) => OnContextMenu.InvokeAsync(e);
+
+    private static string GeoText(StatusCell_e state) => state switch
+    {
+        StatusCell_e.Ok or StatusCell_e.Present => "есть GEO",
+        StatusCell_e.Outdated => "устарел",
+        StatusCell_e.Missing => "нет файла",
+        _ => "—"
+    };
+
+    private static string GeoCssClass(StatusCell_e state) => state switch
+    {
+        StatusCell_e.Ok or StatusCell_e.Present => "geo-ok",
+        StatusCell_e.Outdated => "geo-outdated",
+        StatusCell_e.Missing => "geo-missing",
+        _ => "geo-none"
+    };
+
+    private static string GeoTitle(StatusCell_e state) => state switch
+    {
+        StatusCell_e.Ok => "GEO зарегистрирован и совпадает с исходным файлом по хешу",
+        StatusCell_e.Present => "GEO найден в папке станка, но ещё не связан с экспортом и его хешем",
+        StatusCell_e.Outdated => "GEO относится к прежней версии компонента",
+        StatusCell_e.Missing => "Зарегистрированный GEO отсутствует в папке станка",
+        _ => "GEO не зарегистрирован"
+    };
+
+    private static string TypeName(AGR_ComponentType_e? type) => type switch
+    {
+        AGR_ComponentType_e.Assembly => "Сборка",
+        AGR_ComponentType_e.Part => "Деталь",
+        AGR_ComponentType_e.SheetMetallPart => "Листовая",
+        AGR_ComponentType_e.Purchased => "Покупная",
+        _ => "—"
+    };
+}

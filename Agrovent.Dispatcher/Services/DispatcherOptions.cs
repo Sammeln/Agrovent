@@ -8,6 +8,9 @@ namespace Agrovent.Dispatcher.Services
         /// <summary>Сколько компонентов показывать за раз на вкладке «Компоненты».</summary>
         public int ComponentsPageSize { get; set; } = 100;
 
+        /// <summary>Сколько изделий показывать за раз на вкладке «Изделия».</summary>
+        public int ProductsPageSize { get; set; } = 100;
+
         /// <summary>Сколько последних заданий показывать на вкладке «Задания».</summary>
         public int JobsTake { get; set; } = 100;
 

@@ -42,6 +42,8 @@ namespace Agrovent.DAL
         public DbSet<ReleaseRecord> ReleaseRecords { get; set; }
         public DbSet<Job> Jobs { get; set; }
         public DbSet<ArtifactPlacement> ArtifactPlacements { get; set; }
+        public DbSet<MachineFile> MachineFiles { get; set; }
+        public DbSet<MachineFileEvent> MachineFileEvents { get; set; }
         public DbSet<Role> Roles { get; set; }
         public DbSet<UserRole> UserRoles { get; set; }
         public DbSet<SyncState> SyncStates { get; set; }
@@ -290,6 +292,44 @@ namespace Agrovent.DAL
                     .WithMany()
                     .HasForeignKey(p => p.ComponentFileId)
                     .OnDelete(DeleteBehavior.Cascade);
+            });
+
+            // --- Зеркало общей папки GEO/DXF и журнал действий FileWatcher ---
+            modelBuilder.Entity<MachineFile>(entity =>
+            {
+                entity.Property(f => f.LastEventType).HasConversion<string>();
+                entity.HasIndex(f => f.PathKey).IsUnique();
+                entity.HasIndex(f => f.PartNumber);
+                entity.HasIndex(f => f.ComponentId);
+                entity.HasIndex(f => f.IsPresent);
+                entity.HasOne(f => f.Component)
+                    .WithMany()
+                    .HasForeignKey(f => f.ComponentId)
+                    .OnDelete(DeleteBehavior.SetNull);
+                entity.HasOne(f => f.ComponentVersion)
+                    .WithMany()
+                    .HasForeignKey(f => f.ComponentVersionId)
+                    .OnDelete(DeleteBehavior.SetNull);
+                entity.HasOne(f => f.ComponentFile)
+                    .WithMany()
+                    .HasForeignKey(f => f.ComponentFileId)
+                    .OnDelete(DeleteBehavior.SetNull);
+            });
+
+            modelBuilder.Entity<MachineFileEvent>(entity =>
+            {
+                entity.Property(e => e.EventType).HasConversion<string>();
+                entity.HasIndex(e => e.MachineFileId);
+                entity.HasIndex(e => e.ObservedAt);
+                entity.HasIndex(e => e.JobId);
+                entity.HasOne(e => e.MachineFile)
+                    .WithMany()
+                    .HasForeignKey(e => e.MachineFileId)
+                    .OnDelete(DeleteBehavior.SetNull);
+                entity.HasOne(e => e.Job)
+                    .WithMany()
+                    .HasForeignKey(e => e.JobId)
+                    .OnDelete(DeleteBehavior.SetNull);
             });
 
             // Авторизация: логин уникален, NULL разрешён, пока логины не заполнены всем.

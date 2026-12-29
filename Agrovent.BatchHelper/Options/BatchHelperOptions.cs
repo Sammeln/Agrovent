@@ -77,4 +77,21 @@ namespace Agrovent.BatchHelper.Options
         /// </summary>
         public string? MachineRoot { get; set; }
     }
+
+    /// <summary>Настройки слежения за GEO/DXF и ночной полной сверки папки станка.</summary>
+    public class MachineFileWatcherOptions
+    {
+        public const string SectionName = "MachineFileWatcher";
+
+        public bool Enabled { get; set; } = true;
+
+        /// <summary>Пауза перед записью пакета событий, чтобы дождаться завершения копирования.</summary>
+        public int EventDebounceSeconds { get; set; } = 2;
+
+        /// <summary>
+        /// Час единственной автоматической полной сверки, локальное время ВМ.
+        /// По умолчанию 04:00 — после ночных заданий AVA; днём работает только FileWatcher.
+        /// </summary>
+        public int FullScanHour { get; set; } = 4;
+    }
 }

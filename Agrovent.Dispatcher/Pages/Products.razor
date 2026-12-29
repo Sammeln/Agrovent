@@ -1,0 +1,354 @@
+@page "/products"
+@using Microsoft.Extensions.Options
+@inject ProductStatusService StatusService
+@inject JobService JobService
+@inject IOptions<DispatcherOptions> Options
+@inject NavigationManager Navigation
+
+<h1>Изделия</h1>
+
+<div class="toolbar">
+    <input class="search" placeholder="Поиск по обозначению или имени…"
+           @bind="_search" @bind:event="oninput" @onkeydown="OnSearchKeyDown" />
+    <button class="btn" @onclick="ReloadAsync" disabled="@_loading">Найти</button>
+    <label class="check">
+        <input type="checkbox" checked="@_needsAttention" @onchange="OnNeedsAttentionChanged" />
+        Требуют внимания
+        @if (_result != null && _result.AttentionCount > 0)
+        {
+            <span class="badge-warn">@_result.AttentionCount</span>
+        }
+    </label>
+    <button class="btn" @onclick="ReloadAsync" disabled="@_loading">Обновить</button>
+    <label class="check" title="Выбрать все видимые изделия, для которых доступна хотя бы одна команда">
+        <input type="checkbox" checked="@AllVisibleSelected" @onchange="ToggleAllVisible" />
+        Выбрать все видимые
+    </label>
+    <span class="pager-note">Для команд нажмите правую кнопку мыши на выделенной карточке.</span>
+</div>
+
+@if (!string.IsNullOrEmpty(_message))
+{
+    <div class="notice">@_message</div>
+}
+
+@if (_result == null)
+{
+    <p>Загрузка…</p>
+}
+else if (_result.Rows.Count == 0)
+{
+    <p>Изделия не найдены.</p>
+}
+else
+{
+    <div class="component-list">
+        @foreach (var row in _result.Rows)
+        {
+            <article class="component-card product-card @(row.NeedsAttention ? "component-card-attention" : null)"
+                     @oncontextmenu="e => OpenContextMenu(row, e)" @oncontextmenu:preventDefault="true">
+                @if (row.CanSelect)
+                {
+                    <input class="component-select" type="checkbox" title="Выбрать изделие"
+                           checked="@_selected.ContainsKey(row.ComponentId)"
+                           @onchange="e => ToggleRow(row, e)" />
+                }
+
+                <div class="component-preview">
+                    @if (row.PreviewPng != null)
+                    {
+                        <img class="preview" alt="Превью @row.PartNumber"
+                             src="data:image/png;base64,@Convert.ToBase64String(row.PreviewPng)" />
+                    }
+                    else
+                    {
+                        <span>Нет превью</span>
+                    }
+                </div>
+
+                <div class="component-body">
+                    <div class="component-identity">
+                        <div class="identity-main">
+                            <div class="identity-line">
+                                <span class="identity-label">Наименование:</span>
+                                <strong>@(string.IsNullOrWhiteSpace(row.Name) ? "—" : row.Name)</strong>
+                            </div>
+                            <div class="identity-line">
+                                <span class="identity-label">Обозначение:</span>
+                                <span class="mono">@row.PartNumber</span>
+                            </div>
+                            <div class="identity-line">
+                                <span class="identity-label">Сохранено:</span>
+                                <span>@UiFormat.FileDateTime(row.VersionUpdatedAt)</span>
+                            </div>
+                        </div>
+                        <div class="identity-meta">
+                            <div><span class="identity-label">Версия:</span> @row.LatestVersionNumber</div>
+                            <div><span class="identity-label">Состав:</span> @row.ComponentCount</div>
+                            <div><span class="identity-label">Листовых:</span> @row.SheetPartCount</div>
+                        </div>
+                    </div>
+
+                    <div class="product-status-layout">
+                        <span class="product-status @StatusCss(row.OverallStatus)">@StatusText(row.OverallStatus)</span>
+                        <div class="product-status-details">
+                            @if (row.ErrorComponents > 0)
+                            {
+                                <span class="product-count product-count-error product-tooltip-anchor" tabindex="0">
+                                    Ошибки: @row.ErrorComponents
+                                    <span class="product-tooltip" role="tooltip">
+                                        @foreach (var detail in row.ErrorDetails)
+                                        {
+                                            <span class="product-tooltip-line">@detail</span>
+                                        }
+                                    </span>
+                                </span>
+                            }
+                            @if (row.WarningComponents > 0)
+                            {
+                                <span class="product-count product-count-warning product-tooltip-anchor" tabindex="0">
+                                    Предупреждения: @row.WarningComponents
+                                    <span class="product-tooltip" role="tooltip">
+                                        @foreach (var detail in row.WarningDetails)
+                                        {
+                                            <span class="product-tooltip-line">@detail</span>
+                                        }
+                                    </span>
+                                </span>
+                            }
+                            @if (!row.NeedsAttention)
+                            {
+                                <span>Файлы PDM и копии PROD/GEO всего состава актуальны.</span>
+                            }
+                        </div>
+                    </div>
+                </div>
+            </article>
+        }
+    </div>
+
+    <div class="pager">
+        Показано @_result.Rows.Count из @_result.TotalCount
+        @if (_result.Rows.Count < _result.TotalCount)
+        {
+            <button class="btn" @onclick="ShowMoreAsync" disabled="@_loading">Показать ещё</button>
+            <button class="btn" @onclick="ShowAllAsync" disabled="@_loading">Загрузить всё</button>
+        }
+    </div>
+}
+
+@if (_contextMenuVisible)
+{
+    <div class="context-backdrop" @onclick="CloseContextMenu"
+         @oncontextmenu="CloseContextMenu" @oncontextmenu:preventDefault="true"></div>
+    <div class="context-menu" style="@ContextMenuStyle" @onclick:stopPropagation="true"
+         @oncontextmenu:stopPropagation="true" @oncontextmenu:preventDefault="true">
+        <div class="context-selection">Выбрано изделий: @_selected.Count</div>
+        <button disabled="@(_selected.Count != 1)" @onclick="OpenSelectedDetails">Подробно</button>
+        <button disabled="@(_enqueueing || !SelectedRows.Any(r => r.CanCopy))"
+                @onclick="EnqueueSelectedPlacementsAsync">Копировать состав в PROD</button>
+        <button disabled="@(_enqueueing || !SelectedRows.Any(r => r.CanGenerateGeo))"
+                @onclick="EnqueueSelectedGeoAsync">Генерировать GEO/DXF листовых деталей</button>
+    </div>
+}
+
+@code {
+    private string? _search;
+    private bool _needsAttention;
+    private int _take;
+    private bool _loading;
+    private bool _enqueueing;
+    private string? _message;
+    private ProductStatusResult? _result;
+    private bool _contextMenuVisible;
+    private double _menuX;
+    private double _menuY;
+
+    private readonly Dictionary<int, int> _selected = new();
+
+    private List<ProductStatusRow> SelectedRows => _result?.Rows
+        .Where(r => _selected.ContainsKey(r.ComponentId)).ToList()
+        ?? new List<ProductStatusRow>();
+
+    private string ContextMenuStyle => FormattableString.Invariant($"left:{_menuX}px;top:{_menuY}px");
+
+    private bool AllVisibleSelected =>
+        _result != null
+        && _result.Rows.Any(r => r.CanSelect)
+        && _result.Rows.Where(r => r.CanSelect).All(r => _selected.ContainsKey(r.ComponentId));
+
+    protected override async Task OnInitializedAsync()
+    {
+        _take = Options.Value.ProductsPageSize;
+        await ReloadAsync();
+    }
+
+    private async Task ReloadAsync()
+    {
+        _loading = true;
+        CloseContextMenu();
+        try
+        {
+            _result = await StatusService.GetRowsAsync(_search, _needsAttention, _take);
+            var actual = _result.Rows.ToDictionary(r => r.ComponentId, r => r.LatestVersionId);
+            foreach (var id in _selected.Keys.ToList())
+            {
+                if (!actual.TryGetValue(id, out var versionId) || _selected[id] != versionId)
+                    _selected.Remove(id);
+            }
+        }
+        finally
+        {
+            _loading = false;
+        }
+    }
+
+    private async Task OnNeedsAttentionChanged(ChangeEventArgs e)
+    {
+        _needsAttention = e.Value is bool b && b;
+        await ReloadAsync();
+    }
+
+    private async Task ShowMoreAsync()
+    {
+        _take += Options.Value.ProductsPageSize;
+        await ReloadAsync();
+    }
+
+    private async Task ShowAllAsync()
+    {
+        _take = int.MaxValue;
+        await ReloadAsync();
+    }
+
+    private async Task OnSearchKeyDown(KeyboardEventArgs e)
+    {
+        if (e.Key == "Enter")
+            await ReloadAsync();
+    }
+
+    private void ToggleRow(ProductStatusRow row, ChangeEventArgs e)
+    {
+        var on = e.Value is bool b && b;
+        if (on)
+            _selected[row.ComponentId] = row.LatestVersionId;
+        else
+            _selected.Remove(row.ComponentId);
+        if (_selected.Count == 0)
+            CloseContextMenu();
+    }
+
+    private void ToggleAllVisible(ChangeEventArgs e)
+    {
+        var on = e.Value is bool b && b;
+        if (_result == null)
+            return;
+        foreach (var row in _result.Rows.Where(r => r.CanSelect))
+        {
+            if (on)
+                _selected[row.ComponentId] = row.LatestVersionId;
+            else
+                _selected.Remove(row.ComponentId);
+        }
+        CloseContextMenu();
+    }
+
+    private void OpenContextMenu(ProductStatusRow row, MouseEventArgs e)
+    {
+        if (!_selected.ContainsKey(row.ComponentId))
+        {
+            CloseContextMenu();
+            return;
+        }
+        _menuX = e.ClientX;
+        _menuY = e.ClientY;
+        _contextMenuVisible = true;
+    }
+
+    private void CloseContextMenu() => _contextMenuVisible = false;
+
+    private void OpenSelectedDetails()
+    {
+        var row = SelectedRows.SingleOrDefault();
+        if (row == null)
+            return;
+        CloseContextMenu();
+        Navigation.NavigateTo($"/products/{row.ComponentId}");
+    }
+
+    private async Task EnqueueSelectedPlacementsAsync()
+    {
+        var rows = SelectedRows.Where(r => r.CanCopy).ToList();
+        if (rows.Count == 0)
+            return;
+        _enqueueing = true;
+        CloseContextMenu();
+        _message = null;
+        try
+        {
+            var versionIds = rows.SelectMany(r => r.CopyVersionIds).Distinct().ToList();
+            var jobIds = await JobService.EnqueueUpdatePlacementBatchAsync(versionIds);
+            _message = $"Для {rows.Count} изделий поставлено заданий UpdatePlacement: {jobIds.Count}. " +
+                       "BatchHelper на 192.168.15.200 заменит различающиеся файлы PROD; совпадающие хеши пропустит.";
+            ClearSelection(rows);
+        }
+        catch (Exception ex)
+        {
+            _message = $"Не удалось поставить копирование состава: {ex.Message}";
+        }
+        finally
+        {
+            _enqueueing = false;
+        }
+    }
+
+    private async Task EnqueueSelectedGeoAsync()
+    {
+        var rows = SelectedRows.Where(r => r.CanGenerateGeo).ToList();
+        if (rows.Count == 0)
+            return;
+        _enqueueing = true;
+        CloseContextMenu();
+        _message = null;
+        try
+        {
+            var versionIds = rows.SelectMany(r => r.GeoVersionIds).Distinct().ToList();
+            var jobIds = await JobService.EnqueueWriteGeoBatchAsync(versionIds);
+            _message = $"Для {rows.Count} изделий поставлено заданий WriteGeo: {jobIds.Count}. " +
+                       "SolidWorks и развёртки обрабатываются BatchHelper на 192.168.15.200.";
+            ClearSelection(rows);
+        }
+        catch (Exception ex)
+        {
+            _message = $"Не удалось поставить генерацию GEO/DXF: {ex.Message}";
+        }
+        finally
+        {
+            _enqueueing = false;
+        }
+    }
+
+    private void ClearSelection(IEnumerable<ProductStatusRow> rows)
+    {
+        foreach (var row in rows)
+            _selected.Remove(row.ComponentId);
+    }
+
+    private static string StatusText(ProductOverallStatus_e status) => status switch
+    {
+        ProductOverallStatus_e.Ok => "Готово",
+        ProductOverallStatus_e.MissingPdm => "Неполный состав PDM",
+        ProductOverallStatus_e.Warning => "Требует внимания",
+        ProductOverallStatus_e.Error => "Есть ошибки",
+        _ => status.ToString()
+    };
+
+    private static string StatusCss(ProductOverallStatus_e status) => status switch
+    {
+        ProductOverallStatus_e.Ok => "product-status-ok",
+        ProductOverallStatus_e.MissingPdm => "product-status-missing",
+        ProductOverallStatus_e.Warning => "product-status-warning",
+        ProductOverallStatus_e.Error => "product-status-error",
+        _ => ""
+    };
+}

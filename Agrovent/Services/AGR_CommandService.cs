@@ -876,27 +876,30 @@ namespace Agrovent.Services
                         var height = sheet.PaperSize.Height;
                         bool isFirstSheet = sheet.Name.Contains("Лист1") || sheet.Name.Contains("Sheet1");
                         string templateName = string.Empty;
+                        int _paperSize = (int)swDwgPaperSizes_e.swDwgPapersUserDefined;
+                        int _templateIn = (int)swDwgTemplates_e.swDwgTemplateA3size;
 
                         switch (sheet.PaperSize.StandardPaperSize)
                         {
                             case Xarial.XCad.Documents.Enums.StandardPaperSize_e.A4Landscape:
-                                templateName = "А4-1 (Альбомный).slddrt";
+                                templateName = @"\\192.168.10.1\kd\DataFiles\Форматки\А4-1 (Альбомный).slddrt";
                             break;
                             case Xarial.XCad.Documents.Enums.StandardPaperSize_e.A4Portrait:
-                                if (isFirstSheet) templateName = "А4-1 (1С).slddrt";
-                                else templateName = "А4-2 (1С).slddrt";
+                                if (isFirstSheet) templateName = @"\\192.168.10.1\kd\DataFiles\Форматки\А4-1 (1С).slddrt";
+                                else templateName = @"\\192.168.10.1\kd\DataFiles\Форматки\А4-2 (1С).slddrt";
                             break;
                             case Xarial.XCad.Documents.Enums.StandardPaperSize_e.A3Landscape:
-                                if (isFirstSheet) templateName = "А3-1 (1С).slddrt";
-                                else templateName = "А3-2 (1С).slddrt";
+                                if (isFirstSheet) templateName = @"\\192.168.10.1\kd\DataFiles\Форматки\А3-1 (1С).slddrt";
+                                else templateName = @"\\192.168.10.1\kd\DataFiles\Форматки\А3-2 (1С).slddrt";
+                            _paperSize = (int)swDwgPaperSizes_e.swDwgPaperA3size;
                             break;
                             case Xarial.XCad.Documents.Enums.StandardPaperSize_e.A2Landscape:
-                                if (isFirstSheet) templateName = "А2-1 (1С).slddrt";
-                                else templateName = "А2-2 (1С).slddrt";
+                                if (isFirstSheet) templateName = @"\\192.168.10.1\kd\DataFiles\Форматки\А2-1 (1С).slddrt";
+                                else templateName = @"\\192.168.10.1\kd\DataFiles\Форматки\А2-2 (1С).slddrt";
                             break;
                             case Xarial.XCad.Documents.Enums.StandardPaperSize_e.A1Landscape:
-                                if (isFirstSheet) templateName = "А1-1 (1С).slddrt";
-                                else templateName = "А1-2 (1С).slddrt";
+                                if (isFirstSheet) templateName = @"\\192.168.10.1\kd\DataFiles\Форматки\А1-1 (1С).slddrt";
+                                else templateName = @"\\192.168.10.1\kd\DataFiles\Форматки\А1-2 (1С).slddrt";
                             break;
                             default:
                             break;
@@ -904,8 +907,8 @@ namespace Agrovent.Services
 
                             (model as DrawingDoc).SetupSheet5(
                                 Name: sheet.Name,
-                                PaperSize: 12,
-                                TemplateIn: 12,
+                                PaperSize: _paperSize,
+                                TemplateIn: _templateIn,
                                 Scale1: sheet.Scale.Numerator,
                                 Scale2: sheet.Scale.Denominator,
                                 FirstAngle: true,
@@ -918,7 +921,7 @@ namespace Agrovent.Services
                     }
                 }
 
-                model.ForceRebuild3(false);
+                model.ForceRebuild3(true);
 
                 int errors = 0;
                 int warnings = 0;

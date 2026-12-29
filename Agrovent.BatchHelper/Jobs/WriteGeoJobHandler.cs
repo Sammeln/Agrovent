@@ -16,17 +16,19 @@ namespace Agrovent.BatchHelper.Jobs
     {
         private readonly DataContext _context;
         private readonly PlacementService _placements;
+        private readonly MachineFileIndexService _machineFiles;
         private readonly PlacementOptions _options;
         private readonly SolidWorksSessionService _solidWorks;
         private readonly ILogger<WriteGeoJobHandler> _logger;
 
         #region CTOR
         public WriteGeoJobHandler(DataContext context, PlacementService placements,
-            IOptions<PlacementOptions> options, SolidWorksSessionService solidWorks,
-            ILogger<WriteGeoJobHandler> logger)
+            MachineFileIndexService machineFiles, IOptions<PlacementOptions> options,
+            SolidWorksSessionService solidWorks, ILogger<WriteGeoJobHandler> logger)
         {
             _context = context;
             _placements = placements;
+            _machineFiles = machineFiles;
             _options = options.Value;
             _solidWorks = solidWorks;
             _logger = logger;
@@ -77,8 +79,8 @@ namespace Agrovent.BatchHelper.Jobs
                 throw new FatalJobException($"WriteGeo: {component.PartNumber} v{version.Version}: {ex.Message}");
             }
 
-            await RegisterAsync(version, exported.GeoPath, AGR_FileType_e.MachineGeo, ct);
-            await RegisterAsync(version, exported.DxfPath, AGR_FileType_e.MachineDxf, ct);
+            await RegisterAsync(version, exported.GeoPath, job.Id, ct);
+            await RegisterAsync(version, exported.DxfPath, job.Id, ct);
             var outdated = await _placements.MarkPreviousVersionsOutdatedAsync(
                 component.Id, version.Version, AGR_PlacementTarget_e.Machine, ct);
             _logger.LogInformation(
@@ -86,44 +88,11 @@ namespace Agrovent.BatchHelper.Jobs
                 component.PartNumber, version.Version, exported.ContourCount, exported.Width, exported.Height, outdated);
         }
 
-        private async Task RegisterAsync(ComponentVersion version, string path,
-            AGR_FileType_e fileType, CancellationToken ct)
+        private Task RegisterAsync(ComponentVersion version, string path, long jobId, CancellationToken ct)
         {
-            var hash = await PlacementService.ComputeHashAsync(path, ct);
-            var file = await _context.ComponentFiles.FirstOrDefaultAsync(
-                f => f.ComponentVersionId == version.Id && f.FileType == fileType, ct);
-            if (file == null)
-            {
-                file = new ComponentFile
-                {
-                    ComponentVersionId = version.Id,
-                    FileType = fileType,
-                    FilePath = path
-                };
-                _context.ComponentFiles.Add(file);
-            }
-            file.FilePath = path;
-            file.Hash = hash;
-            file.LastModified = File.GetLastWriteTimeUtc(path);
-            file.FileSize = new FileInfo(path).Length;
-            await _context.SaveChangesAsync(ct); // Id нужен для связи ArtifactPlacement.
-
-            var placement = await _context.ArtifactPlacements.SingleOrDefaultAsync(
-                p => p.ComponentFileId == file.Id && p.Target == AGR_PlacementTarget_e.Machine && p.Path == path, ct);
-            if (placement == null)
-            {
-                placement = new ArtifactPlacement
-                {
-                    ComponentFileId = file.Id,
-                    Target = AGR_PlacementTarget_e.Machine,
-                    Path = path
-                };
-                _context.ArtifactPlacements.Add(placement);
-            }
-            placement.Hash = hash;
-            placement.State = AGR_PlacementState_e.Ok;
-            placement.VerifiedAt = DateTime.UtcNow;
-            await _context.SaveChangesAsync(ct);
+            // Общий маршрут с ручными файлами: зеркало, журнал, хеш и Placement.
+            // Версия здесь передаётся явно, чтобы задание старой версии не привязалось к новой.
+            return _machineFiles.IndexExportedFileAsync(path, version.Id, jobId, ct);
         }
 
         #endregion

@@ -14,6 +14,8 @@ namespace AgroventInfrastructure.Enums
         MatchArticles,     // автосопоставление Partnumber <-> Артикул
         Test,              // тестовое задание (приёмка каркаса 2.2): пишет Payload в лог, завершает Done
         SyncRemainders,    // зеркало остатков ERP (V_LINKFIXOST_NOT_GROUP -> AvaArticles.Count)
-        VerifyPlacements   // сверка ArtifactPlacements с диском: пропал -> Missing, хеш не сошёлся -> Outdated, совпал -> Ok
+        VerifyPlacements,  // сверка ArtifactPlacements с диском: пропал -> Missing, хеш не сошёлся -> Outdated, совпал -> Ok
+        IndexMachineFile,  // событие FileWatcher: хеш GEO/DXF, зеркало и Placement
+        SyncMachineFiles   // полная сверка папки станка с зеркалом GEO/DXF
     }
 }

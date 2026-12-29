@@ -1,0 +1,76 @@
+@page "/products/{ComponentId:int}"
+@inject ProductStatusService ProductStatusService
+@inject ComponentStatusService ComponentStatusService
+
+<div class="product-details-heading">
+    <a class="btn btn-secondary" href="/products">← К изделиям</a>
+    @if (_composition != null)
+    {
+        <h1>Состав изделия @_composition.PartNumber</h1>
+        <span class="product-details-meta">
+            @_composition.Name · версия @_composition.LatestVersionNumber · сохранено @UiFormat.FileDateTime(_composition.VersionUpdatedAt)
+        </span>
+    }
+    else
+    {
+        <h1>Состав изделия</h1>
+    }
+</div>
+
+@if (_loading)
+{
+    <p>Загрузка…</p>
+}
+else if (!string.IsNullOrWhiteSpace(_error))
+{
+    <div class="notice">@_error</div>
+}
+else if (_rows == null || _rows.Rows.Count == 0)
+{
+    <p>Составные части не найдены.</p>
+}
+else
+{
+    <div class="component-list">
+        @foreach (var row in _rows.Rows)
+        {
+            <ComponentCard Row="row" ShowSelection="false" />
+        }
+    </div>
+    <div class="pager">Показан точный состав: @_rows.Rows.Count компонентов, включая корневую сборку.</div>
+}
+
+@code {
+    [Parameter] public int ComponentId { get; set; }
+
+    private ProductCompositionInfo? _composition;
+    private ComponentStatusResult? _rows;
+    private bool _loading = true;
+    private string? _error;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        _loading = true;
+        _error = null;
+        _composition = null;
+        _rows = null;
+        try
+        {
+            _composition = await ProductStatusService.GetCompositionAsync(ComponentId);
+            if (_composition == null)
+            {
+                _error = "Изделие не найдено или его последняя версия не является корневой сборкой.";
+                return;
+            }
+            _rows = await ComponentStatusService.GetRowsForVersionsAsync(_composition.VersionIds);
+        }
+        catch (Exception ex)
+        {
+            _error = $"Не удалось загрузить состав изделия: {ex.Message}";
+        }
+        finally
+        {
+            _loading = false;
+        }
+    }
+}

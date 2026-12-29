@@ -56,6 +56,10 @@
             title="Поставить задание VerifyPlacements: сверка всех записей ArtifactPlacements с диском (пропал → нет файла, хеш не сошёлся → устарел, совпал → OK)">
         Проверить размещения
     </button>
+    <button class="btn" @onclick="RunSyncMachineFilesAsync" disabled="@_enqueueing"
+            title="Поставить задание SyncMachineFiles: полная сверка GEO/DXF с общей папкой на 192.168.15.200">
+        Обновить GEO
+    </button>
     <label class="check">
         <input type="checkbox" checked="@_autoRefresh" @onchange="OnAutoRefreshChanged" />
         Автообновление (@Options.Value.JobsAutoRefreshSeconds с)
@@ -152,6 +156,7 @@ else
     private Task RunLabourFullAsync() => RunSyncAsync(AGR_JobType_e.SyncLabour, null, "полная сверка");
 
     private Task RunVerifyPlacementsAsync() => RunSyncAsync(AGR_JobType_e.VerifyPlacements, null, "сверка размещений с диском");
+    private Task RunSyncMachineFilesAsync() => RunSyncAsync(AGR_JobType_e.SyncMachineFiles, null, "полная сверка GEO/DXF");
 
     private async Task RunSyncAsync(AGR_JobType_e type, string? payload, string label)
     {

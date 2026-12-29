@@ -1,0 +1,45 @@
+@namespace Agrovent.Dispatcher.Shared
+@using Agrovent.Dispatcher.Services
+
+@* Дата и версия файла в карточке компонента; цвет показывает состояние копии PROD. *@
+<span class="artifact-value @CssClass" title="@Title">@Text</span>
+
+@code {
+    [Parameter] public StatusCell_e State { get; set; }
+    [Parameter] public DateTime? SavedAt { get; set; }
+    [Parameter] public int? VersionNumber { get; set; }
+    [Parameter] public bool Production { get; set; }
+
+    private bool MissingProduction => Production && State is StatusCell_e.NotPlaced or StatusCell_e.Missing;
+
+    private string Text
+    {
+        get
+        {
+            if (State == StatusCell_e.None || MissingProduction)
+                return "—";
+            if (SavedAt == null && VersionNumber == null)
+                return "—";
+
+            var version = VersionNumber == null ? string.Empty : $" (v{VersionNumber})";
+            return $"{UiFormat.FileDateTime(SavedAt)}{version}";
+        }
+    }
+
+    private string CssClass => State switch
+    {
+        StatusCell_e.Outdated => "artifact-outdated",
+        _ when MissingProduction => "artifact-missing",
+        _ => "artifact-normal"
+    };
+
+    private string Title => State switch
+    {
+        StatusCell_e.Ok when Production => "Файл PROD совпадает с PDM по хешу",
+        StatusCell_e.Ok => "Файл последней версии в PDM",
+        StatusCell_e.Outdated => "Файл PROD устарел: хеш отличается или размещена прежняя версия",
+        StatusCell_e.NotPlaced => "Файл есть в PDM, но отсутствует в PROD",
+        StatusCell_e.Missing => "Файл отсутствует в папке PROD",
+        _ => "Такого файла у последней версии нет"
+    };
+}

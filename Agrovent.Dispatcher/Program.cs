@@ -21,12 +21,11 @@ builder.Services.AddSingleton<IDbContextFactory<DataContext>, DataContextFactory
 builder.Services.Configure<DispatcherOptions>(
     builder.Configuration.GetSection(DispatcherOptions.SectionName));
 
-// Единый фоновый снимок папки станка: страницы не выполняют сетевое сканирование.
-builder.Services.AddSingleton<MachineGeoIndexService>();
-builder.Services.AddHostedService(provider => provider.GetRequiredService<MachineGeoIndexService>());
+// Папку станка отслеживает BatchHelper; Dispatcher читает только зеркало MachineFiles.
 
 // Сервисы страниц: сами ходят в БД через IDbContextFactory, состояния не держат.
 builder.Services.AddScoped<ComponentStatusService>();
+builder.Services.AddScoped<ProductStatusService>();
 builder.Services.AddScoped<JobService>();
 builder.Services.AddScoped<MatchQueueService>();
 

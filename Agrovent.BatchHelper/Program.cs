@@ -29,6 +29,7 @@ var host = Host.CreateDefaultBuilder(args)
         services.Configure<SyncWorkerOptions>(context.Configuration.GetSection(SyncWorkerOptions.SectionName));
         services.Configure<PlacementOptions>(context.Configuration.GetSection(PlacementOptions.SectionName));
         services.Configure<SolidWorksOptions>(context.Configuration.GetSection(SolidWorksOptions.SectionName));
+        services.Configure<MachineFileWatcherOptions>(context.Configuration.GetSection(MachineFileWatcherOptions.SectionName));
 
         // Пути хранилища для резолва файлов версий: AGR_StoragePaths читает статический AGR_Options
         // (секция "Storage"; ProductionRoot BatchHelper берёт из своей секции "Placements", а не отсюда).
@@ -64,6 +65,11 @@ var host = Host.CreateDefaultBuilder(args)
         services.AddSingleton<IHostedService>(provider => provider.GetRequiredService<SolidWorksSessionService>());
         services.AddScoped<IJobHandler, WriteGeoJobHandler>();
 
+        // Зеркало GEO/DXF + FileWatcher: хеши и Placement выполняются через Jobs.
+        services.AddScoped<MachineFileIndexService>();
+        services.AddScoped<IJobHandler, IndexMachineFileJobHandler>();
+        services.AddScoped<IJobHandler, SyncMachineFilesJobHandler>();
+
         // Остальные SW-зависимые типы пока остаются заглушками.
         services.AddScoped<IJobHandler>(_ => new SwNotAvailableJobHandler(AGR_JobType_e.ConvertDrawing));
         services.AddScoped<IJobHandler>(_ => new SwNotAvailableJobHandler(AGR_JobType_e.ConvertModel));
@@ -71,6 +77,7 @@ var host = Host.CreateDefaultBuilder(args)
 
         services.AddHostedService<JobWorker>();
         services.AddHostedService<SyncWorker>();
+        services.AddHostedService<MachineFileWatcherWorker>();
     })
     .Build();
 
